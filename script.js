@@ -1,943 +1,1113 @@
 // ==================== ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ====================
-let gameState = 'menu'; // menu, playing, paused, settings, shop, inventory, gameover, credits
-let canvas, ctx;
-let player = {
-    x: 2, y: 2, angle: 0,
-    health: 100, maxHealth: 100,
-    armor: 0, maxArmor: 100,
-    weapon: 'pistol',
-    ammo: { pistol: 12, shotgun: 0, rifle: 0, smg: 0 },
-    money: 0,
-    level: 1,
-    xp: 0,
-    xpToNext: 100,
-    kills: 0,
-    wave: 1
-};
-let weapons = {
-    pistol: { name: 'Пистолет', damage: 20, fireRate: 300, magSize: 12, reloadTime: 1000, price: 0, ammoType: 'pistol', auto: false },
-    shotgun: { name: 'Дробовик', damage: 60, fireRate: 900, magSize: 6, reloadTime: 2000, price: 1000, ammoType: 'shotgun', auto: false },
-    smg: { name: 'ПП', damage: 15, fireRate: 100, magSize: 30, reloadTime: 1500, price: 3000, ammoType: 'smg', auto: true },
-    rifle: { name: 'Винтовка', damage: 40, fireRate: 500, magSize: 20, reloadTime: 1800, price: 5000, ammoType: 'rifle', auto: true }
-};
-let enemyTypes = {
-    fsb: { name: 'ФСБ', health: 50, speed: 0.02, damage: 10, color: '#00f', xpReward: 20, moneyReward: 50 },
-    gru: { name: 'ГРУ', health: 70, speed: 0.025, damage: 15, color: '#0f0', xpReward: 30, moneyReward: 80 },
-    fbi: { name: 'ФБР', health: 60, speed: 0.022, damage: 12, color: '#f00', xpReward: 25, moneyReward: 70 },
-    cia: { name: 'ЦРУ', health: 80, speed: 0.028, damage: 20, color: '#ff0', xpReward: 40, moneyReward: 100 }
-};
-let enemies = [];
-let items = [];
-let itemsOnGround = [];
-let map = [
-    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
-    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
-    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
-    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
-    [1,0,0,0,1,1,1,1,0,0,0,0,0,0,0,1],
-    [1,0,0,0,1,0,0,1,0,0,0,0,0,0,0,1],
-    [1,0,0,0,1,0,0,1,0,0,0,0,0,0,0,1],
-    [1,0,0,0,1,0,0,1,0,0,0,0,0,0,0,1],
-    [1,0,0,0,1,1,1,1,0,0,0,0,0,0,0,1],
-    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
-    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
-    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
-    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
-];
-const mapWidth = map[0].length;
-const mapHeight = map.length;
-const TILE_SIZE = 64; // размер тайла в условных единицах (для raycasting)
-const FOV = 90 * Math.PI / 180;
-const NUM_RAYS = 640; // количество лучей (соответствует ширине канваса)
-const MAX_DEPTH = 20;
-const ENEMY_SIZE = 0.6;
-const ITEM_SIZE = 0.4;
-const PICKUP_DISTANCE = 1.0;
-const SHOOT_RANGE = 100;
-const ENEMY_ATTACK_RANGE = 1.5;
-const ENEMY_ATTACK_COOLDOWN = 1000;
-const WAVE_INTERVAL = 5000;
-const RESPAWN_DELAY = 3000;
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;
+const H = canvas.height;
 
-let lastTime = 0;
-let keys = {};
-let mouse = { x: 0, y: 0, locked: false };
-let shooting = false;
-let reloading = false;
-let reloadTimeout = null;
-let lastShotTime = 0;
-let damageFlash = 0;
-let pickupMessageTimeout = null;
-let enemiesRemaining = 0;
-let waveInProgress = false;
-let spawnTimer = null;
-let gameLoopId = null;
-
+let localeData = {};
+let currentLang = 'ru';
 let settings = {
-    language: 'ru',
-    sensitivity: 1.0,
-    volume: 80,
-    fov: 90,
-    crosshairColor: '#00ff00'
+    sensitivity: 1,
+    volume: 0.5,
+    difficulty: 'normal',
+    language: 'ru'
 };
 
-let locale = {};
-let currentTranslations = {};
+let gameState = 'menu'; // 'menu', 'playing', 'paused', 'gameover', 'shop', 'settings'
+let player, map, enemies, pickups, bullets, weapons, currentWeaponIndex, level, wave, enemySpawnQueue, spawnTimer, levelComplete, gameTime, lastTime;
 
-// ==================== ЛОКАЛИЗАЦИЯ ====================
+// Текстуры
+let wallTextures = {};
+let floorTexture, ceilingTexture;
+let enemySprites = {};
+let pickupSprites = {};
+let weaponSprites = {};
+
+// ==================== ЗАГРУЗКА ЛОКАЛИЗАЦИИ ====================
 async function loadLocale() {
     try {
         const response = await fetch('locale.json');
-        if (!response.ok) throw new Error('Ошибка загрузки locale.json');
-        locale = await response.json();
+        localeData = await response.json();
+        applyLanguage(settings.language);
     } catch (e) {
-        // fallback: встроенные переводы (минимальный набор)
-        locale = {
-            ru: {
-                "menu.play": "Играть", "menu.settings": "Настройки", "menu.shop": "Магазин",
-                "menu.inventory": "Инвентарь", "menu.credits": "Об игре", "menu.title": "SpecOps Cleaner",
-                "settings.title": "Настройки", "settings.language": "Язык / Language",
-                "settings.sensitivity": "Чувствительность мыши", "settings.volume": "Громкость",
-                "settings.fov": "Поле зрения (FOV)", "settings.crosshairColor": "Цвет прицела",
-                "settings.back": "Назад", "shop.title": "Магазин", "shop.money": "Деньги",
-                "shop.back": "Назад", "inventory.title": "Инвентарь", "inventory.back": "Назад",
-                "hud.ammo": "Патроны", "hud.money": "$", "hud.level": "Уровень",
-                "hud.wave": "Волна", "hud.kills": "Убийств", "gameover.title": "Вы погибли",
-                "gameover.kills": "Убийств", "gameover.wave": "Волна", "gameover.respawn": "Возродиться",
-                "gameover.menu": "В меню", "pause.title": "Пауза", "pause.resume": "Продолжить",
-                "pause.settings": "Настройки", "pause.quit": "Выход в меню", "credits.title": "Об игре",
-                "credits.text": "SpecOps Cleaner — фан-игра в жанре FPS. Вы — боец, уничтожающий агентов спецслужб. Зарабатывайте деньги, покупайте оружие, прокачивайтесь. Игра создана в учебных целях, все совпадения случайны.",
-                "credits.back": "Назад", "enemy.fsb": "ФСБ", "enemy.gru": "ГРУ", "enemy.fbi": "ФБР", "enemy.cia": "ЦРУ",
-                "weapon.pistol": "Пистолет", "weapon.shotgun": "Дробовик", "weapon.smg": "ПП", "weapon.rifle": "Винтовка",
-                "item.health": "Аптечка", "item.armor": "Броня", "item.ammo": "Патроны", "item.money": "Деньги",
-                "pickup.health": "+50 здоровья", "pickup.armor": "+50 брони", "pickup.ammo": "+30 патронов",
-                "pickup.money": "+100 денег", "levelup": "Уровень повышен!", "notenoughmoney": "Недостаточно денег",
-                "reloading": "Перезарядка...", "wave.complete": "Волна зачищена!", "wave.start": "Волна {n} началась!"
-            },
-            en: { /* ... аналогично */ },
-            de: {}, fr: {}, zh: {}
-        };
+        console.error('Failed to load locale.json', e);
+        // Fallback
+        localeData = { ru: {} };
+        applyLanguage('ru');
     }
-    setLanguage(settings.language);
 }
 
-function setLanguage(lang) {
-    settings.language = lang;
-    currentTranslations = locale[lang] || locale.ru;
-    updateAllTexts();
+function t(key) {
+    const lang = localeData[currentLang] || localeData.ru || {};
+    return lang[key] || key;
 }
 
-function t(key, params = {}) {
-    let text = currentTranslations[key] || locale.ru[key] || key;
-    for (const [k, v] of Object.entries(params)) {
-        text = text.replace(`{${k}}`, v);
+function applyLanguage(lang) {
+    if (localeData[lang]) {
+        currentLang = lang;
+        settings.language = lang;
+        updateAllUI();
     }
-    return text;
 }
 
-function updateAllTexts() {
-    // Обновляем все текстовые элементы на странице
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (key) el.textContent = t(key);
-    });
-    // Вручную обновляем динамические элементы
-    document.getElementById('mainTitle').textContent = t('menu.title');
-    // ... можно добавить для каждого
-}
+// ==================== ГЕНЕРАЦИЯ ТЕКСТУР ====================
+function createWallTexture(type) {
+    const size = 64;
+    const texCanvas = document.createElement('canvas');
+    texCanvas.width = size;
+    texCanvas.height = size;
+    const tctx = texCanvas.getContext('2d');
 
-// ==================== ИНИЦИАЛИЗАЦИЯ ====================
-function init() {
-    canvas = document.getElementById('gameCanvas');
-    ctx = canvas.getContext('2d');
-    resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
-    
-    // Загрузка локали
-    loadLocale();
-    
-    // Загрузка сохранений
-    loadProgress();
-    
-    // Применение настроек
-    applySettings();
-    
-    // Навешиваем обработчики
-    setupEventListeners();
-    
-    // Показываем главное меню
-    showMenu('main');
-}
-
-function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-}
-
-function setupEventListeners() {
-    // Кнопки меню
-    document.getElementById('btnPlay').addEventListener('click', startGame);
-    document.getElementById('btnSettings').addEventListener('click', () => showMenu('settings'));
-    document.getElementById('btnShop').addEventListener('click', () => showMenu('shop'));
-    document.getElementById('btnInventory').addEventListener('click', () => showMenu('inventory'));
-    document.getElementById('btnCredits').addEventListener('click', () => showMenu('credits'));
-    document.getElementById('btnBackFromSettings').addEventListener('click', () => showMenu('main'));
-    document.getElementById('btnBackFromShop').addEventListener('click', () => showMenu('main'));
-    document.getElementById('btnBackFromInventory').addEventListener('click', () => showMenu('main'));
-    document.getElementById('btnBackFromCredits').addEventListener('click', () => showMenu('main'));
-    document.getElementById('btnRespawn').addEventListener('click', respawnPlayer);
-    document.getElementById('btnMainMenuFromGO').addEventListener('click', () => showMenu('main'));
-    document.getElementById('btnResume').addEventListener('click', resumeGame);
-    document.getElementById('btnSettingsFromPause').addEventListener('click', () => showMenu('settings'));
-    document.getElementById('btnQuitToMenu').addEventListener('click', quitToMenu);
-    
-    // Настройки
-    document.getElementById('langSelect').addEventListener('change', (e) => {
-        setLanguage(e.target.value);
-        saveSettings();
-    });
-    document.getElementById('sensitivity').addEventListener('input', (e) => {
-        settings.sensitivity = parseFloat(e.target.value);
-        document.getElementById('sensValue').textContent = settings.sensitivity.toFixed(1);
-        saveSettings();
-    });
-    document.getElementById('volume').addEventListener('input', (e) => {
-        settings.volume = parseInt(e.target.value);
-        document.getElementById('volValue').textContent = settings.volume + '%';
-        saveSettings();
-    });
-    document.getElementById('fov').addEventListener('input', (e) => {
-        settings.fov = parseInt(e.target.value);
-        document.getElementById('fovValue').textContent = settings.fov + '°';
-        saveSettings();
-    });
-    document.getElementById('crosshairColor').addEventListener('input', (e) => {
-        settings.crosshairColor = e.target.value;
-        document.getElementById('crosshair').style.setProperty('--crosshair-color', settings.crosshairColor);
-        saveSettings();
-    });
-    
-    // Управление игрой
-    document.addEventListener('keydown', (e) => {
-        keys[e.key.toLowerCase()] = true;
-        if (e.key === 'Escape' && gameState === 'playing') {
-            pauseGame();
-        } else if (e.key === 'r' && gameState === 'playing') {
-            startReload();
-        }
-    });
-    document.addEventListener('keyup', (e) => {
-        keys[e.key.toLowerCase()] = false;
-    });
-    document.addEventListener('mousemove', (e) => {
-        if (document.pointerLockElement === canvas && gameState === 'playing') {
-            player.angle += e.movementX * 0.003 * settings.sensitivity;
-            // Ограничение угла не обязательно
-        }
-    });
-    document.addEventListener('mousedown', (e) => {
-        if (e.button === 0 && gameState === 'playing') {
-            shooting = true;
-            shoot();
-        }
-    });
-    document.addEventListener('mouseup', (e) => {
-        if (e.button === 0) shooting = false;
-    });
-    canvas.addEventListener('click', () => {
-        if (gameState === 'playing') {
-            canvas.requestPointerLock();
-        }
-    });
-}
-
-function applySettings() {
-    document.getElementById('langSelect').value = settings.language;
-    document.getElementById('sensitivity').value = settings.sensitivity;
-    document.getElementById('sensValue').textContent = settings.sensitivity.toFixed(1);
-    document.getElementById('volume').value = settings.volume;
-    document.getElementById('volValue').textContent = settings.volume + '%';
-    document.getElementById('fov').value = settings.fov;
-    document.getElementById('fovValue').textContent = settings.fov + '°';
-    document.getElementById('crosshairColor').value = settings.crosshairColor;
-    document.getElementById('crosshair').style.setProperty('--crosshair-color', settings.crosshairColor);
-}
-
-// ==================== СОХРАНЕНИЕ/ЗАГРУЗКА ====================
-function saveProgress() {
-    localStorage.setItem('specops_progress', JSON.stringify({
-        player: player,
-        settings: settings,
-        enemiesRemaining: enemiesRemaining,
-        waveInProgress: waveInProgress,
-        enemies: enemies.map(e => ({ type: e.type, x: e.x, y: e.y, health: e.health })),
-        itemsOnGround: itemsOnGround.map(i => ({ type: i.type, x: i.x, y: i.y }))
-    }));
-}
-
-function loadProgress() {
-    const saved = localStorage.getItem('specops_progress');
-    if (saved) {
-        try {
-            const data = JSON.parse(saved);
-            if (data.player) Object.assign(player, data.player);
-            if (data.settings) Object.assign(settings, data.settings);
-            if (data.enemiesRemaining) enemiesRemaining = data.enemiesRemaining;
-            if (data.waveInProgress) waveInProgress = data.waveInProgress;
-            if (data.enemies) {
-                enemies = data.enemies.map(e => createEnemy(e.type, e.x, e.y, e.health));
+    switch(type) {
+        case 1: // Кирпич
+            tctx.fillStyle = '#8B4513';
+            tctx.fillRect(0, 0, size, size);
+            for (let i = 0; i < 8; i++) {
+                for (let j = 0; j < 8; j++) {
+                    const x = i * 8;
+                    const y = j * 8;
+                    tctx.fillStyle = (i + j) % 2 ? '#A0522D' : '#CD853F';
+                    tctx.fillRect(x, y, 8, 8);
+                    tctx.strokeStyle = '#333';
+                    tctx.strokeRect(x, y, 8, 8);
+                }
             }
-            if (data.itemsOnGround) {
-                itemsOnGround = data.itemsOnGround.map(i => createItem(i.type, i.x, i.y));
+            break;
+        case 2: // Металл
+            tctx.fillStyle = '#708090';
+            tctx.fillRect(0, 0, size, size);
+            for (let i = 0; i < size; i += 8) {
+                tctx.fillStyle = '#778899';
+                tctx.fillRect(i, 0, 2, size);
+                tctx.fillRect(0, i, size, 2);
             }
-        } catch (e) {
-            console.error('Ошибка загрузки сохранения', e);
+            break;
+        case 3: // Дерево
+            tctx.fillStyle = '#8B5A2B';
+            tctx.fillRect(0, 0, size, size);
+            for (let i = 0; i < size; i += 4) {
+                tctx.fillStyle = '#6B4226';
+                tctx.fillRect(i, 0, 1, size);
+                tctx.fillRect(0, i, size, 1);
+            }
+            break;
+        case 4: // Бетон
+            tctx.fillStyle = '#808080';
+            tctx.fillRect(0, 0, size, size);
+            for (let i = 0; i < size; i += 16) {
+                tctx.fillStyle = '#696969';
+                tctx.fillRect(i, 0, 1, size);
+                tctx.fillRect(0, i, size, 1);
+            }
+            break;
+        default:
+            tctx.fillStyle = '#555';
+            tctx.fillRect(0, 0, size, size);
+    }
+    return texCanvas;
+}
+
+function generateTextures() {
+    for (let i = 1; i <= 4; i++) {
+        wallTextures[i] = createWallTexture(i);
+    }
+    // Пол и потолок
+    floorTexture = document.createElement('canvas');
+    floorTexture.width = 64;
+    floorTexture.height = 64;
+    let fctx = floorTexture.getContext('2d');
+    fctx.fillStyle = '#3a3a3a';
+    fctx.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 64; i += 8) {
+        fctx.strokeStyle = '#2a2a2a';
+        fctx.strokeRect(i, i, 8, 8);
+    }
+    ceilingTexture = document.createElement('canvas');
+    ceilingTexture.width = 64;
+    ceilingTexture.height = 64;
+    let cctx = ceilingTexture.getContext('2d');
+    cctx.fillStyle = '#555';
+    cctx.fillRect(0, 0, 64, 64);
+}
+
+function generateEnemySprite(type) {
+    const spriteCanvas = document.createElement('canvas');
+    spriteCanvas.width = 64;
+    spriteCanvas.height = 64;
+    const sctx = spriteCanvas.getContext('2d');
+    // Базовая фигура
+    sctx.fillStyle = '#000';
+    sctx.beginPath();
+    sctx.arc(32, 32, 25, 0, Math.PI * 2);
+    sctx.fill();
+    // Цвет по типу
+    let color;
+    switch(type) {
+        case 'fsb': color = '#006600'; break;
+        case 'gru': color = '#660000'; break;
+        case 'fbi': color = '#000066'; break;
+        case 'cia': color = '#666600'; break;
+    }
+    sctx.fillStyle = color;
+    sctx.beginPath();
+    sctx.arc(32, 32, 20, 0, Math.PI * 2);
+    sctx.fill();
+    // Глаза
+    sctx.fillStyle = '#fff';
+    sctx.beginPath();
+    sctx.arc(24, 28, 5, 0, Math.PI * 2);
+    sctx.arc(40, 28, 5, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.fillStyle = '#000';
+    sctx.beginPath();
+    sctx.arc(24, 28, 2, 0, Math.PI * 2);
+    sctx.arc(40, 28, 2, 0, Math.PI * 2);
+    sctx.fill();
+    // Рот
+    sctx.strokeStyle = '#000';
+    sctx.beginPath();
+    sctx.moveTo(25, 38);
+    sctx.lineTo(39, 38);
+    sctx.stroke();
+    return spriteCanvas;
+}
+
+function generatePickupSprite(type) {
+    const spriteCanvas = document.createElement('canvas');
+    spriteCanvas.width = 32;
+    spriteCanvas.height = 32;
+    const sctx = spriteCanvas.getContext('2d');
+    switch(type) {
+        case 'money':
+            sctx.fillStyle = '#FFD700';
+            sctx.beginPath();
+            sctx.arc(16, 16, 10, 0, Math.PI * 2);
+            sctx.fill();
+            sctx.fillStyle = '#B8860B';
+            sctx.font = 'bold 14px Arial';
+            sctx.textAlign = 'center';
+            sctx.fillText('$', 16, 21);
+            break;
+        case 'health':
+            sctx.fillStyle = '#fff';
+            sctx.fillRect(8, 8, 16, 16);
+            sctx.fillStyle = '#f00';
+            sctx.fillRect(10, 10, 12, 12);
+            sctx.fillStyle = '#fff';
+            sctx.fillRect(14, 8, 4, 16);
+            sctx.fillRect(8, 14, 16, 4);
+            break;
+        case 'ammo':
+            sctx.fillStyle = '#8B4513';
+            sctx.fillRect(10, 10, 12, 12);
+            sctx.fillStyle = '#FFD700';
+            sctx.beginPath();
+            sctx.arc(16, 16, 4, 0, Math.PI * 2);
+            sctx.fill();
+            break;
+        case 'weapon':
+            sctx.fillStyle = '#444';
+            sctx.fillRect(5, 10, 22, 8);
+            sctx.fillRect(10, 5, 6, 5);
+            sctx.fillStyle = '#222';
+            sctx.fillRect(3, 18, 26, 4);
+            break;
+    }
+    return spriteCanvas;
+}
+
+// ==================== КАРТА ====================
+function generateMap(width, height, complexity = 0.4) {
+    let map = [];
+    for (let y = 0; y < height; y++) {
+        map[y] = [];
+        for (let x = 0; x < width; x++) {
+            if (x === 0 || y === 0 || x === width-1 || y === height-1) {
+                map[y][x] = 1;
+            } else {
+                map[y][x] = Math.random() < complexity ? 1 + Math.floor(Math.random()*4) : 0;
+            }
         }
     }
+    // Гарантируем свободные зоны для игрока и врагов
+    map[1][1] = 0;
+    map[1][2] = 0;
+    map[2][1] = 0;
+    map[height-2][width-2] = 0;
+    map[height-2][width-3] = 0;
+    map[height-3][width-2] = 0;
+    return map;
 }
 
-function saveSettings() {
-    localStorage.setItem('specops_settings', JSON.stringify(settings));
+// ==================== ИГРОК ====================
+function createPlayer() {
+    return {
+        x: 2,
+        y: 2,
+        angle: 0,
+        health: 100,
+        maxHealth: 100,
+        armor: 0,
+        money: 0,
+        level: 1,
+        xp: 0,
+        xpToNext: 100,
+        weapons: [
+            { type: 'pistol', damage: 20, range: 10, accuracy: 0.9, ammo: 12, maxAmmo: 12, price: 0, owned: true }
+        ],
+        currentWeapon: 0,
+        reloading: false,
+        reloadTimer: 0,
+        shootCooldown: 0,
+        kills: 0
+    };
 }
 
-function loadSettings() {
-    const saved = localStorage.getItem('specops_settings');
-    if (saved) {
-        try {
-            Object.assign(settings, JSON.parse(saved));
-        } catch (e) {}
+function addWeaponToPlayer(type) {
+    const weaponsCatalog = getWeaponsCatalog();
+    const exists = player.weapons.find(w => w.type === type);
+    if (exists) {
+        // Пополнить патроны
+        exists.ammo = exists.maxAmmo;
+        return;
+    }
+    const template = weaponsCatalog[type];
+    if (template) {
+        player.weapons.push({ ...template, owned: true });
     }
 }
 
-// ==================== МЕНЮ ====================
-function showMenu(menu) {
-    gameState = menu === 'main' ? 'menu' : menu;
-    document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
-    if (menu === 'main') {
-        document.getElementById('mainMenu').classList.remove('hidden');
-        document.getElementById('hud').classList.add('hidden');
-    } else if (menu === 'settings') {
-        document.getElementById('settingsMenu').classList.remove('hidden');
-    } else if (menu === 'shop') {
-        document.getElementById('shopMenu').classList.remove('hidden');
-        updateShopUI();
-    } else if (menu === 'inventory') {
-        document.getElementById('inventoryMenu').classList.remove('hidden');
-        updateInventoryUI();
-    } else if (menu === 'credits') {
-        document.getElementById('creditsMenu').classList.remove('hidden');
-    }
-    updateAllTexts();
+function getWeaponsCatalog() {
+    return {
+        pistol: { type: 'pistol', damage: 20, range: 10, accuracy: 0.9, ammo: 12, maxAmmo: 12, price: 0 },
+        shotgun: { type: 'shotgun', damage: 50, range: 6, accuracy: 0.7, ammo: 6, maxAmmo: 6, price: 500 },
+        machinegun: { type: 'machinegun', damage: 15, range: 8, accuracy: 0.6, ammo: 30, maxAmmo: 30, price: 1000 },
+        rifle: { type: 'rifle', damage: 80, range: 20, accuracy: 0.95, ammo: 5, maxAmmo: 5, price: 2000 }
+    };
 }
 
-function startGame() {
-    showMenu('playing');
-    document.getElementById('hud').classList.remove('hidden');
-    canvas.requestPointerLock();
-    gameState = 'playing';
-    if (!waveInProgress) {
-        startWave();
-    }
-    gameLoopId = requestAnimationFrame(gameLoop);
+// ==================== ВРАГИ ====================
+function createEnemy(type, x, y) {
+    const stats = {
+        fsb: { health: 50, damage: 5, speed: 1.5, xp: 10, money: 50 },
+        gru: { health: 80, damage: 8, speed: 1.2, xp: 20, money: 100 },
+        fbi: { health: 60, damage: 10, speed: 1.8, xp: 15, money: 80 },
+        cia: { health: 100, damage: 15, speed: 1.0, xp: 30, money: 150 }
+    };
+    const s = stats[type] || stats.fsb;
+    // Множитель сложности
+    let diffMult = 1;
+    if (settings.difficulty === 'easy') diffMult = 0.7;
+    if (settings.difficulty === 'hard') diffMult = 1.5;
+    return {
+        type: type,
+        x: x,
+        y: y,
+        health: s.health * diffMult,
+        maxHealth: s.health * diffMult,
+        damage: s.damage * diffMult,
+        speed: s.speed,
+        xp: s.xp,
+        money: s.money,
+        state: 'patrol',
+        angle: Math.random() * Math.PI * 2,
+        attackCooldown: 0,
+        hitCooldown: 0,
+        pathTimer: 0,
+        sprite: enemySprites[type]
+    };
 }
 
-function pauseGame() {
-    if (gameState !== 'playing') return;
-    gameState = 'paused';
-    document.getElementById('pauseMenu').classList.remove('hidden');
-    document.exitPointerLock();
-    saveProgress();
+// ==================== ПИКАПЫ ====================
+function createPickup(type, x, y) {
+    return {
+        type: type,
+        x: x,
+        y: y,
+        sprite: pickupSprites[type],
+        amount: type === 'money' ? Math.floor(Math.random() * 100) + 50 : 1
+    };
 }
 
-function resumeGame() {
-    document.getElementById('pauseMenu').classList.add('hidden');
-    gameState = 'playing';
-    canvas.requestPointerLock();
-    gameLoopId = requestAnimationFrame(gameLoop);
-}
-
-function quitToMenu() {
-    document.getElementById('pauseMenu').classList.add('hidden');
-    document.getElementById('hud').classList.add('hidden');
-    gameState = 'menu';
-    document.exitPointerLock();
-    saveProgress();
-    showMenu('main');
-}
-
-function respawnPlayer() {
-    player.health = player.maxHealth;
-    player.armor = 0;
+// ==================== ГЕНЕРАЦИЯ УРОВНЯ ====================
+function startLevel(levelNum) {
+    level = levelNum;
+    map = generateMap(30 + level * 5, 30 + level * 5, 0.3 + level * 0.05);
     player.x = 2;
     player.y = 2;
     player.angle = 0;
     enemies = [];
-    itemsOnGround = [];
-    enemiesRemaining = 0;
-    waveInProgress = false;
-    startWave();
-    document.getElementById('gameOverMenu').classList.add('hidden');
-    document.getElementById('hud').classList.remove('hidden');
+    pickups = [];
+    bullets = [];
+    enemySpawnQueue = [];
+    spawnTimer = 0;
+    levelComplete = false;
+    gameTime = 0;
+    
+    // Спавним врагов
+    const enemyTypes = ['fsb', 'gru', 'fbi', 'cia'];
+    const enemyCount = 5 + level * 2;
+    for (let i = 0; i < enemyCount; i++) {
+        let ex, ey;
+        do {
+            ex = Math.floor(Math.random() * (map[0].length - 2)) + 1;
+            ey = Math.floor(Math.random() * (map.length - 2)) + 1;
+        } while (map[ey][ex] !== 0 || (Math.abs(ex - player.x) < 3 && Math.abs(ey - player.y) < 3));
+        const type = enemyTypes[Math.floor(Math.random() * enemyTypes.length)];
+        enemies.push(createEnemy(type, ex, ey));
+    }
+    
+    // Спавним немного пикапов
+    for (let i = 0; i < 5; i++) {
+        let px, py;
+        do {
+            px = Math.floor(Math.random() * (map[0].length - 2)) + 1;
+            py = Math.floor(Math.random() * (map.length - 2)) + 1;
+        } while (map[py][px] !== 0);
+        const type = Math.random() < 0.4 ? 'money' : (Math.random() < 0.5 ? 'health' : 'ammo');
+        pickups.push(createPickup(type, px, py));
+    }
+    
     gameState = 'playing';
-    canvas.requestPointerLock();
-    gameLoopId = requestAnimationFrame(gameLoop);
+    updateAllUI();
 }
 
-// ==================== ВОЛНЫ И ВРАГИ ====================
-function startWave() {
-    player.wave++;
-    waveInProgress = true;
-    enemiesRemaining = 5 + player.wave * 3;
-    enemies = [];
-    for (let i = 0; i < enemiesRemaining; i++) {
-        spawnEnemyRandom();
+// ==================== ВВОД ====================
+const keys = {};
+let mouseDown = false;
+let mouseMoveX = 0;
+
+document.addEventListener('keydown', (e) => {
+    keys[e.key.toLowerCase()] = true;
+    if (e.key === 'Escape' && gameState === 'playing') {
+        gameState = 'paused';
+        showPauseMenu();
+    } else if (e.key === 'e' || e.key === 'E') {
+        interact();
+    } else if (e.key === ' ' && gameState === 'playing') {
+        shoot();
+    } else if (e.key === 'r' || e.key === 'R') {
+        reloadWeapon();
     }
-    updateHUD();
-    showPickupMessage(t('wave.start', { n: player.wave }));
-}
+});
 
-function spawnEnemyRandom() {
-    const types = Object.keys(enemyTypes);
-    const type = types[Math.floor(Math.random() * types.length)];
-    // Найти случайную свободную позицию
-    let x, y;
-    do {
-        x = Math.floor(Math.random() * mapWidth);
-        y = Math.floor(Math.random() * mapHeight);
-    } while (map[y][x] !== 0 || (Math.abs(x - player.x) < 5 && Math.abs(y - player.y) < 5));
-    enemies.push(createEnemy(type, x + 0.5, y + 0.5));
-}
+document.addEventListener('keyup', (e) => {
+    keys[e.key.toLowerCase()] = false;
+});
 
-function createEnemy(type, x, y, health = null) {
-    const et = enemyTypes[type];
-    return {
-        type,
-        name: et.name,
-        x, y,
-        health: health !== null ? health : et.health,
-        maxHealth: et.health,
-        speed: et.speed,
-        damage: et.damage,
-        color: et.color,
-        xpReward: et.xpReward,
-        moneyReward: et.moneyReward,
-        lastAttack: 0,
-        alive: true
-    };
-}
-
-function updateEnemies(deltaTime) {
-    for (let enemy of enemies) {
-        if (!enemy.alive) continue;
-        // Движение к игроку
-        const dx = player.x - enemy.x;
-        const dy = player.y - enemy.y;
-        const dist = Math.sqrt(dx*dx + dy*dy);
-        if (dist > 0.1) {
-            const moveX = dx / dist * enemy.speed * deltaTime / 16;
-            const moveY = dy / dist * enemy.speed * deltaTime / 16;
-            // Проверка коллизий
-            const newX = enemy.x + moveX;
-            const newY = enemy.y + moveY;
-            if (!isWall(newX, enemy.y)) enemy.x = newX;
-            if (!isWall(enemy.x, newY)) enemy.y = newY;
-        }
-        // Атака
-        if (dist < ENEMY_ATTACK_RANGE) {
-            const now = Date.now();
-            if (now - enemy.lastAttack > ENEMY_ATTACK_COOLDOWN) {
-                enemy.lastAttack = now;
-                damagePlayer(enemy.damage);
-            }
-        }
+canvas.addEventListener('mousedown', (e) => {
+    if (gameState === 'playing' && e.button === 0) {
+        mouseDown = true;
+        shoot();
     }
-}
+});
 
-function isWall(x, y) {
-    const mapX = Math.floor(x);
-    const mapY = Math.floor(y);
-    return mapX < 0 || mapX >= mapWidth || mapY < 0 || mapY >= mapHeight || map[mapY][mapX] !== 0;
-}
+canvas.addEventListener('mouseup', (e) => {
+    if (e.button === 0) mouseDown = false;
+});
 
-function damagePlayer(amount) {
-    if (player.armor > 0) {
-        const absorbed = Math.min(player.armor, amount * 0.5);
-        player.armor -= absorbed;
-        amount -= absorbed;
+canvas.addEventListener('mousemove', (e) => {
+    if (gameState === 'playing' && document.pointerLockElement === canvas) {
+        mouseMoveX = e.movementX || 0;
     }
-    player.health -= amount;
-    damageFlash = 1;
-    if (player.health <= 0) {
-        player.health = 0;
-        gameOver();
-    }
-    updateHUD();
-}
+});
 
-function gameOver() {
-    gameState = 'gameover';
-    document.getElementById('gameOverMenu').classList.remove('hidden');
-    document.getElementById('goKills').textContent = player.kills;
-    document.getElementById('goWave').textContent = player.wave;
-    document.exitPointerLock();
-    saveProgress();
-}
+canvas.addEventListener('click', () => {
+    if (gameState === 'playing' && document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock();
+    }
+});
 
 // ==================== СТРЕЛЬБА ====================
 function shoot() {
-    if (reloading || gameState !== 'playing') return;
-    const weapon = weapons[player.weapon];
-    const now = Date.now();
-    if (now - lastShotTime < weapon.fireRate) return;
-    if (player.ammo[weapon.ammoType] <= 0) {
-        startReload();
+    if (gameState !== 'playing' || player.reloading) return;
+    const weapon = player.weapons[player.currentWeapon];
+    if (!weapon || weapon.ammo <= 0) {
+        showMessage(t('noAmmo'));
         return;
     }
-    player.ammo[weapon.ammoType]--;
-    lastShotTime = now;
-    // Raycast для попадания
-    const rayDirX = Math.cos(player.angle);
-    const rayDirY = Math.sin(player.angle);
-    // Проверка врагов
+    if (player.shootCooldown > 0) return;
+    
+    weapon.ammo--;
+    player.shootCooldown = 0.2;
+    
+    // Трассировка луча
+    const rayAngle = player.angle;
+    const rayDirX = Math.cos(rayAngle);
+    const rayDirY = Math.sin(rayAngle);
     let hitEnemy = null;
-    let minDist = SHOOT_RANGE;
+    let hitWall = false;
+    let distance = 0;
+    
+    // Проверка врагов
     for (let enemy of enemies) {
-        if (!enemy.alive) continue;
         const dx = enemy.x - player.x;
         const dy = enemy.y - player.y;
-        // Проекция на луч
-        const t = dx * rayDirX + dy * rayDirY;
-        if (t > 0 && t < minDist) {
-            const perpDist = Math.abs(dx * rayDirY - dy * rayDirX);
-            if (perpDist < ENEMY_SIZE / 2) {
-                minDist = t;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < weapon.range) {
+            const angleToEnemy = Math.atan2(dy, dx);
+            let angleDiff = angleToEnemy - rayAngle;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            if (Math.abs(angleDiff) < 0.15) { // попал
                 hitEnemy = enemy;
+                distance = dist;
+                break;
             }
         }
     }
+    
     if (hitEnemy) {
-        hitEnemy.health -= weapon.damage;
+        // Урон с учётом точности
+        const accuracyMod = Math.random() < weapon.accuracy ? 1 : 0.5;
+        const damage = weapon.damage * accuracyMod;
+        hitEnemy.health -= damage;
+        hitEnemy.hitCooldown = 0.3;
         if (hitEnemy.health <= 0) {
             killEnemy(hitEnemy);
         }
+    } else {
+        // Проверка стены
+        let rayX = player.x;
+        let rayY = player.y;
+        const step = 0.1;
+        for (let d = 0; d < weapon.range; d += step) {
+            rayX += rayDirX * step;
+            rayY += rayDirY * step;
+            const mapX = Math.floor(rayX);
+            const mapY = Math.floor(rayY);
+            if (mapY >= 0 && mapY < map.length && mapX >= 0 && mapX < map[0].length && map[mapY][mapX] > 0) {
+                hitWall = true;
+                break;
+            }
+        }
     }
-    updateHUD();
+    
+    updateAmmoDisplay();
 }
 
-function startReload() {
-    if (reloading || gameState !== 'playing') return;
-    const weapon = weapons[player.weapon];
-    if (player.ammo[weapon.ammoType] >= weapon.magSize) return;
-    reloading = true;
-    showPickupMessage(t('reloading'));
-    reloadTimeout = setTimeout(() => {
-        const needed = weapon.magSize - player.ammo[weapon.ammoType];
-        player.ammo[weapon.ammoType] = weapon.magSize;
-        reloading = false;
-        updateHUD();
-    }, weapon.reloadTime);
+function reloadWeapon() {
+    if (gameState !== 'playing' || player.reloading) return;
+    const weapon = player.weapons[player.currentWeapon];
+    if (!weapon || weapon.ammo === weapon.maxAmmo) return;
+    player.reloading = true;
+    player.reloadTimer = 1.5;
+    showMessage(t('reloading'));
 }
 
 function killEnemy(enemy) {
-    enemy.alive = false;
+    const index = enemies.indexOf(enemy);
+    if (index > -1) enemies.splice(index, 1);
     player.kills++;
-    player.money += enemy.moneyReward;
-    addXP(enemy.xpReward);
-    enemiesRemaining--;
-    // Шанс дропа предмета
-    if (Math.random() < 0.5) {
-        const itemTypes = ['health', 'armor', 'ammo', 'money'];
-        const type = itemTypes[Math.floor(Math.random() * itemTypes.length)];
-        itemsOnGround.push(createItem(type, enemy.x, enemy.y));
+    player.money += enemy.money;
+    player.xp += enemy.xp;
+    checkLevelUp();
+    // Дроп
+    const dropType = Math.random() < 0.5 ? 'money' : (Math.random() < 0.3 ? 'health' : 'ammo');
+    pickups.push(createPickup(dropType, enemy.x, enemy.y));
+    showMessage(`${t(enemy.type)} ${t('kill')} +${enemy.money}$`);
+    updateAllUI();
+    if (enemies.length === 0) {
+        levelComplete = true;
+        showMessage(t('levelComplete'));
+        setTimeout(() => startLevel(level + 1), 2000);
     }
-    if (enemiesRemaining <= 0) {
-        waveInProgress = false;
-        showPickupMessage(t('wave.complete'));
-        setTimeout(() => {
-            if (gameState === 'playing') startWave();
-        }, WAVE_INTERVAL);
-    }
-    updateHUD();
-    saveProgress();
 }
 
-function addXP(amount) {
-    player.xp += amount;
+function checkLevelUp() {
     while (player.xp >= player.xpToNext) {
         player.xp -= player.xpToNext;
         player.level++;
         player.xpToNext = Math.floor(player.xpToNext * 1.5);
-        showPickupMessage(t('levelup'));
+        player.maxHealth += 10;
+        player.health = player.maxHealth;
+        showMessage(t('levelUp'));
     }
-    updateHUD();
+    updateAllUI();
 }
 
-// ==================== ПРЕДМЕТЫ ====================
-function createItem(type, x, y) {
-    return { type, x, y, alive: true };
-}
-
-function updateItems(deltaTime) {
-    for (let item of itemsOnGround) {
-        if (!item.alive) continue;
-        const dx = player.x - item.x;
-        const dy = player.y - item.y;
-        const dist = Math.sqrt(dx*dx + dy*dy);
-        if (dist < PICKUP_DISTANCE) {
-            pickupItem(item);
+// ==================== ВЗАИМОДЕЙСТВИЕ ====================
+function interact() {
+    // Подбор пикапов
+    for (let i = pickups.length - 1; i >= 0; i--) {
+        const p = pickups[i];
+        const dx = p.x - player.x;
+        const dy = p.y - player.y;
+        if (Math.sqrt(dx*dx + dy*dy) < 0.5) {
+            if (p.type === 'money') {
+                player.money += p.amount;
+                showMessage(`+${p.amount} $`);
+            } else if (p.type === 'health') {
+                if (player.health < player.maxHealth) {
+                    player.health = Math.min(player.maxHealth, player.health + 25);
+                    showMessage(t('pickupHealth'));
+                } else {
+                    showMessage(t('fullHealth'));
+                    continue;
+                }
+            } else if (p.type === 'ammo') {
+                const weapon = player.weapons[player.currentWeapon];
+                weapon.ammo = weapon.maxAmmo;
+                showMessage(t('pickupAmmo'));
+            }
+            pickups.splice(i, 1);
+            updateAllUI();
+            return;
         }
     }
-    itemsOnGround = itemsOnGround.filter(i => i.alive);
 }
 
-function pickupItem(item) {
-    item.alive = false;
-    switch (item.type) {
-        case 'health':
-            player.health = Math.min(player.maxHealth, player.health + 50);
-            showPickupMessage(t('pickup.health'));
-            break;
-        case 'armor':
-            player.armor = Math.min(player.maxArmor, player.armor + 50);
-            showPickupMessage(t('pickup.armor'));
-            break;
-        case 'ammo':
-            const ammoType = weapons[player.weapon].ammoType;
-            player.ammo[ammoType] = Math.min(player.ammo[ammoType] + 30, weapons[player.weapon].magSize * 2);
-            showPickupMessage(t('pickup.ammo'));
-            break;
-        case 'money':
-            player.money += 100;
-            showPickupMessage(t('pickup.money'));
-            break;
-    }
-    updateHUD();
-    saveProgress();
-}
-
-function showPickupMessage(msg) {
-    const el = document.getElementById('pickupMessage');
-    el.textContent = msg;
-    el.style.opacity = 1;
-    clearTimeout(pickupMessageTimeout);
-    pickupMessageTimeout = setTimeout(() => {
-        el.style.opacity = 0;
-    }, 2000);
-}
-
-// ==================== МАГАЗИН И ИНВЕНТАРЬ ====================
-function updateShopUI() {
-    const container = document.getElementById('shopItems');
-    container.innerHTML = '';
-    document.getElementById('shopMoney').textContent = player.money;
-    for (const [key, weapon] of Object.entries(weapons)) {
-        const owned = player.weapon === key || player.ammo[weapon.ammoType] > 0;
-        const div = document.createElement('div');
-        div.className = 'shop-item' + (player.money < weapon.price ? ' disabled' : '');
-        div.innerHTML = `<span>${t('weapon.' + key)} (${t('weapon.damage')}: ${weapon.damage})</span><span>${weapon.price}$</span>`;
-        if (weapon.price > 0 && player.money >= weapon.price) {
-            div.addEventListener('click', () => buyWeapon(key));
-        }
-        container.appendChild(div);
-    }
-}
-
-function buyWeapon(key) {
-    const weapon = weapons[key];
-    if (player.money < weapon.price) return;
-    player.money -= weapon.price;
-    player.weapon = key;
-    // Даём полный магазин
-    player.ammo[weapon.ammoType] = weapon.magSize;
-    updateShopUI();
-    updateHUD();
-    saveProgress();
-}
-
-function updateInventoryUI() {
-    const container = document.getElementById('inventoryItems');
-    container.innerHTML = '';
-    document.getElementById('invMoney').textContent = player.money;
-    // Отображаем оружие
-    for (const [key, weapon] of Object.entries(weapons)) {
-        const div = document.createElement('div');
-        div.className = 'inv-item';
-        const ammo = player.ammo[weapon.ammoType] || 0;
-        div.innerHTML = `<span>${t('weapon.' + key)}</span><span>${ammo}/${weapon.magSize}</span>`;
-        container.appendChild(div);
-    }
-    // Отображаем характеристики игрока
-    const statsDiv = document.createElement('div');
-    statsDiv.className = 'inv-item';
-    statsDiv.innerHTML = `<span>${t('hud.level')}: ${player.level}</span><span>${t('hud.kills')}: ${player.kills}</span>`;
-    container.appendChild(statsDiv);
-    const healthDiv = document.createElement('div');
-    healthDiv.className = 'inv-item';
-    healthDiv.innerHTML = `<span>${t('hud.health')}: ${player.health}/${player.maxHealth}</span><span>${t('hud.armor')}: ${player.armor}/${player.maxArmor}</span>`;
-    container.appendChild(healthDiv);
-}
-
-// ==================== ИГРОВОЙ ЦИКЛ ====================
-function gameLoop(timestamp) {
+// ==================== ОБНОВЛЕНИЕ ====================
+function update(dt) {
     if (gameState !== 'playing') return;
-    const deltaTime = timestamp - lastTime;
-    lastTime = timestamp;
+    gameTime += dt;
     
-    // Обновление игрока
-    updatePlayer(deltaTime);
-    updateEnemies(deltaTime);
-    updateItems(deltaTime);
+    // Движение
+    let moveSpeed = 2.5;
+    let rotSpeed = 2.5 * settings.sensitivity;
     
-    // Рендер
-    render();
-    
-    // Обновление HUD
-    updateHUD();
-    
-    // Продолжение цикла
-    gameLoopId = requestAnimationFrame(gameLoop);
-}
-
-function updatePlayer(deltaTime) {
-    const moveSpeed = 0.05 * deltaTime / 16;
-    const rotSpeed = 0.003 * deltaTime / 16;
     if (keys['w']) {
-        const newX = player.x + Math.cos(player.angle) * moveSpeed;
-        const newY = player.y + Math.sin(player.angle) * moveSpeed;
-        if (!isWall(newX, player.y)) player.x = newX;
-        if (!isWall(player.x, newY)) player.y = newY;
+        const newX = player.x + Math.cos(player.angle) * moveSpeed * dt;
+        const newY = player.y + Math.sin(player.angle) * moveSpeed * dt;
+        if (map[Math.floor(newY)][Math.floor(player.x)] === 0) player.y = newY;
+        if (map[Math.floor(player.y)][Math.floor(newX)] === 0) player.x = newX;
     }
     if (keys['s']) {
-        const newX = player.x - Math.cos(player.angle) * moveSpeed;
-        const newY = player.y - Math.sin(player.angle) * moveSpeed;
-        if (!isWall(newX, player.y)) player.x = newX;
-        if (!isWall(player.x, newY)) player.y = newY;
+        const newX = player.x - Math.cos(player.angle) * moveSpeed * dt;
+        const newY = player.y - Math.sin(player.angle) * moveSpeed * dt;
+        if (map[Math.floor(newY)][Math.floor(player.x)] === 0) player.y = newY;
+        if (map[Math.floor(player.y)][Math.floor(newX)] === 0) player.x = newX;
     }
     if (keys['a']) {
-        const newX = player.x + Math.sin(player.angle) * moveSpeed;
-        const newY = player.y - Math.cos(player.angle) * moveSpeed;
-        if (!isWall(newX, player.y)) player.x = newX;
-        if (!isWall(player.x, newY)) player.y = newY;
+        const newX = player.x + Math.cos(player.angle + Math.PI/2) * moveSpeed * dt;
+        const newY = player.y + Math.sin(player.angle + Math.PI/2) * moveSpeed * dt;
+        if (map[Math.floor(newY)][Math.floor(player.x)] === 0) player.y = newY;
+        if (map[Math.floor(player.y)][Math.floor(newX)] === 0) player.x = newX;
     }
     if (keys['d']) {
-        const newX = player.x - Math.sin(player.angle) * moveSpeed;
-        const newY = player.y + Math.cos(player.angle) * moveSpeed;
-        if (!isWall(newX, player.y)) player.x = newX;
-        if (!isWall(player.x, newY)) player.y = newY;
+        const newX = player.x + Math.cos(player.angle - Math.PI/2) * moveSpeed * dt;
+        const newY = player.y + Math.sin(player.angle - Math.PI/2) * moveSpeed * dt;
+        if (map[Math.floor(newY)][Math.floor(player.x)] === 0) player.y = newY;
+        if (map[Math.floor(player.y)][Math.floor(newX)] === 0) player.x = newX;
     }
-    if (keys['arrowleft']) player.angle -= rotSpeed;
-    if (keys['arrowright']) player.angle += rotSpeed;
     
-    // Автоматическая стрельба для автоматического оружия
-    if (shooting && weapons[player.weapon].auto) {
+    // Поворот от мыши
+    player.angle += mouseMoveX * 0.002 * settings.sensitivity;
+    mouseMoveX = 0;
+    
+    // Поворот стрелками
+    if (keys['arrowleft']) player.angle -= rotSpeed * dt;
+    if (keys['arrowright']) player.angle += rotSpeed * dt;
+    
+    // Перезарядка
+    if (player.reloading) {
+        player.reloadTimer -= dt;
+        if (player.reloadTimer <= 0) {
+            player.reloading = false;
+            const weapon = player.weapons[player.currentWeapon];
+            weapon.ammo = weapon.maxAmmo;
+            updateAmmoDisplay();
+        }
+    }
+    
+    // Кулдаун выстрела
+    if (player.shootCooldown > 0) player.shootCooldown -= dt;
+    
+    // Непрерывная стрельба при зажатой кнопке
+    if (mouseDown && player.weapons[player.currentWeapon].type === 'machinegun') {
         shoot();
     }
     
-    // Затухание урона
-    if (damageFlash > 0) damageFlash -= 0.05;
-    document.getElementById('damageOverlay').style.background = `rgba(255,0,0,${damageFlash * 0.5})`;
-}
-
-// ==================== РЕНДЕР ====================
-function render() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
-    // Raycasting
-    const fov = settings.fov * Math.PI / 180;
-    const rayCount = canvas.width / 2;
-    const angleStep = fov / rayCount;
-    const startAngle = player.angle - fov / 2;
-    
-    // Пол
-    ctx.fillStyle = '#333';
-    ctx.fillRect(0, canvas.height / 2, canvas.width, canvas.height / 2);
-    // Потолок
-    ctx.fillStyle = '#111';
-    ctx.fillRect(0, 0, canvas.width, canvas.height / 2);
-    
-    // Стены
-    for (let i = 0; i < rayCount; i++) {
-        const rayAngle = startAngle + i * angleStep;
-        const rayDirX = Math.cos(rayAngle);
-        const rayDirY = Math.sin(rayAngle);
-        
-        // DDA алгоритм
-        let mapX = Math.floor(player.x);
-        let mapY = Math.floor(player.y);
-        let deltaDistX = Math.abs(1 / rayDirX);
-        let deltaDistY = Math.abs(1 / rayDirY);
-        let stepX, stepY, sideDistX, sideDistY;
-        
-        if (rayDirX < 0) {
-            stepX = -1;
-            sideDistX = (player.x - mapX) * deltaDistX;
-        } else {
-            stepX = 1;
-            sideDistX = (mapX + 1 - player.x) * deltaDistX;
-        }
-        if (rayDirY < 0) {
-            stepY = -1;
-            sideDistY = (player.y - mapY) * deltaDistY;
-        } else {
-            stepY = 1;
-            sideDistY = (mapY + 1 - player.y) * deltaDistY;
-        }
-        
-        let hit = false;
-        let side = 0;
-        let dist = 0;
-        while (!hit && dist < MAX_DEPTH) {
-            if (sideDistX < sideDistY) {
-                sideDistX += deltaDistX;
-                mapX += stepX;
-                side = 0;
-            } else {
-                sideDistY += deltaDistY;
-                mapY += stepY;
-                side = 1;
-            }
-            if (mapX < 0 || mapX >= mapWidth || mapY < 0 || mapY >= mapHeight || map[mapY][mapX] === 1) {
-                hit = true;
-                if (side === 0) dist = (mapX - player.x + (1 - stepX) / 2) / rayDirX;
-                else dist = (mapY - player.y + (1 - stepY) / 2) / rayDirY;
-            }
-        }
-        
-        // Проекция стены
-        const lineHeight = canvas.height / (dist * Math.cos(rayAngle - player.angle));
-        const drawStart = Math.floor(canvas.height / 2 - lineHeight / 2);
-        const drawEnd = Math.floor(canvas.height / 2 + lineHeight / 2);
-        
-        // Цвет стены
-        let color = side === 0 ? '#8B4513' : '#A0522D';
-        ctx.fillStyle = color;
-        ctx.fillRect(i * 2, drawStart, 2, drawEnd - drawStart);
-    }
-    
-    // Спрайты (враги и предметы)
-    renderSprites();
-    
-    // Прицел
-    drawCrosshair();
-}
-
-function renderSprites() {
-    const fov = settings.fov * Math.PI / 180;
-    const allSprites = [];
+    // Обновление врагов
     for (let enemy of enemies) {
-        if (!enemy.alive) continue;
-        allSprites.push({
-            type: 'enemy',
-            x: enemy.x,
-            y: enemy.y,
-            data: enemy
-        });
+        const dx = player.x - enemy.x;
+        const dy = player.y - enemy.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        
+        if (enemy.hitCooldown > 0) enemy.hitCooldown -= dt;
+        if (enemy.attackCooldown > 0) enemy.attackCooldown -= dt;
+        
+        if (dist < 10) {
+            // Враг видит игрока?
+            let visible = true;
+            // Простая проверка луча
+            const step = 0.1;
+            let rx = enemy.x, ry = enemy.y;
+            const dxNorm = dx / dist, dyNorm = dy / dist;
+            for (let d = 0; d < dist; d += step) {
+                rx += dxNorm * step;
+                ry += dyNorm * step;
+                const mx = Math.floor(rx), my = Math.floor(ry);
+                if (map[my] && map[my][mx] > 0) {
+                    visible = false;
+                    break;
+                }
+            }
+            
+            if (visible) {
+                enemy.state = 'chase';
+                // Движение к игроку
+                const moveX = dxNorm * enemy.speed * dt;
+                const moveY = dyNorm * enemy.speed * dt;
+                const newX = enemy.x + moveX;
+                const newY = enemy.y + moveY;
+                if (map[Math.floor(newY)] && map[Math.floor(newY)][Math.floor(enemy.x)] === 0) enemy.y = newY;
+                if (map[Math.floor(enemy.y)] && map[Math.floor(enemy.y)][Math.floor(newX)] === 0) enemy.x = newX;
+                
+                // Атака
+                if (dist < 1.5 && enemy.attackCooldown <= 0) {
+                    enemy.attackCooldown = 1;
+                    player.health -= enemy.damage;
+                    if (player.armor > 0) {
+                        const absorbed = Math.min(player.armor, enemy.damage * 0.5);
+                        player.armor -= absorbed;
+                        player.health += absorbed; // компенсация
+                    }
+                    if (player.health <= 0) {
+                        gameOver();
+                    }
+                    updateAllUI();
+                }
+            } else {
+                enemy.state = 'patrol';
+                // Случайное патрулирование
+                enemy.pathTimer -= dt;
+                if (enemy.pathTimer <= 0) {
+                    enemy.pathTimer = Math.random() * 3 + 1;
+                    enemy.angle = Math.random() * Math.PI * 2;
+                }
+                const moveX = Math.cos(enemy.angle) * enemy.speed * 0.5 * dt;
+                const moveY = Math.sin(enemy.angle) * enemy.speed * 0.5 * dt;
+                const newX = enemy.x + moveX;
+                const newY = enemy.y + moveY;
+                if (map[Math.floor(newY)] && map[Math.floor(newY)][Math.floor(enemy.x)] === 0) enemy.y = newY;
+                if (map[Math.floor(enemy.y)] && map[Math.floor(enemy.y)][Math.floor(newX)] === 0) enemy.x = newX;
+            }
+        }
     }
-    for (let item of itemsOnGround) {
-        if (!item.alive) continue;
-        allSprites.push({
-            type: 'item',
-            x: item.x,
-            y: item.y,
-            data: item
-        });
+    
+    // Подбор пикапов при касании
+    for (let i = pickups.length - 1; i >= 0; i--) {
+        const p = pickups[i];
+        const dx = p.x - player.x;
+        const dy = p.y - player.y;
+        if (Math.sqrt(dx*dx + dy*dy) < 0.3) {
+            if (p.type === 'money') {
+                player.money += p.amount;
+            } else if (p.type === 'health') {
+                if (player.health < player.maxHealth) {
+                    player.health = Math.min(player.maxHealth, player.health + 25);
+                }
+            } else if (p.type === 'ammo') {
+                const weapon = player.weapons[player.currentWeapon];
+                weapon.ammo = weapon.maxAmmo;
+            }
+            pickups.splice(i, 1);
+            updateAllUI();
+        }
     }
-    // Сортировка по дальности (от дальних к ближним)
-    allSprites.sort((a, b) => {
-        const da = (a.x - player.x) ** 2 + (a.y - player.y) ** 2;
-        const db = (b.x - player.x) ** 2 + (b.y - player.y) ** 2;
-        return db - da;
+}
+
+function gameOver() {
+    gameState = 'gameover';
+    document.getElementById('final-stats').textContent = `${t('level')}: ${level}, ${t('money')}: ${player.money}, ${t('kill')}: ${player.kills}`;
+    document.getElementById('game-over-menu').classList.remove('hidden');
+    document.getElementById('menu-overlay').classList.remove('hidden');
+}
+
+// ==================== РЕНДЕРИНГ (РЕЙКАСТИНГ) ====================
+function render() {
+    // Очистка
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    
+    // Пол и потолок (упрощённо)
+    ctx.fillStyle = '#333';
+    ctx.fillRect(0, H/2, W, H/2);
+    ctx.fillStyle = '#555';
+    ctx.fillRect(0, 0, W, H/2);
+    
+    if (gameState === 'playing' || gameState === 'paused' || gameState === 'gameover') {
+        // Рейкастинг стен
+        const fov = Math.PI / 3;
+        const numRays = W;
+        for (let i = 0; i < numRays; i++) {
+            const rayAngle = player.angle - fov/2 + (i / numRays) * fov;
+            const rayDirX = Math.cos(rayAngle);
+            const rayDirY = Math.sin(rayAngle);
+            
+            let distance = 0;
+            let hit = false;
+            let mapX = Math.floor(player.x);
+            let mapY = Math.floor(player.y);
+            let side = 0;
+            
+            while (!hit && distance < 50) {
+                distance += 0.05;
+                const testX = player.x + rayDirX * distance;
+                const testY = player.y + rayDirY * distance;
+                mapX = Math.floor(testX);
+                mapY = Math.floor(testY);
+                if (mapY < 0 || mapY >= map.length || mapX < 0 || mapX >= map[0].length) {
+                    hit = true;
+                    distance = 50;
+                } else if (map[mapY][mapX] > 0) {
+                    hit = true;
+                    // Определение стороны для текстуры
+                    const wallX = testX - mapX;
+                    const wallY = testY - mapY;
+                    if (Math.abs(wallX) > Math.abs(wallY)) {
+                        side = 0;
+                    } else {
+                        side = 1;
+                    }
+                }
+            }
+            
+            // Коррекция рыбьего глаза
+            const correctedDist = distance * Math.cos(rayAngle - player.angle);
+            const lineHeight = (H / correctedDist) * 0.8;
+            const drawStart = (H - lineHeight) / 2;
+            const drawEnd = (H + lineHeight) / 2;
+            
+            // Выбор текстуры
+            const texType = map[mapY] && map[mapX] ? map[mapY][mapX] : 1;
+            const texture = wallTextures[texType] || wallTextures[1];
+            
+            // Вычисление координаты текстуры
+            let wallX;
+            if (side === 0) wallX = player.y + correctedDist * rayDirY;
+            else wallX = player.x + correctedDist * rayDirX;
+            wallX -= Math.floor(wallX);
+            const texX = Math.floor(wallX * texture.width);
+            
+            // Рисование колонки
+            const texHeight = texture.height;
+            for (let y = drawStart; y < drawEnd; y++) {
+                const texY = Math.floor(((y - drawStart) / lineHeight) * texHeight);
+                const pixel = texture.getContext('2d').getImageData(texX, texY, 1, 1).data;
+                ctx.fillStyle = `rgb(${pixel[0]},${pixel[1]},${pixel[2]})`;
+                ctx.fillRect(i, y, 1, 1);
+            }
+        }
+        
+        // Спрайты (враги и пикапы)
+        const sprites = [];
+        for (let enemy of enemies) {
+            sprites.push({ type: 'enemy', obj: enemy, sprite: enemy.sprite });
+        }
+        for (let pickup of pickups) {
+            sprites.push({ type: 'pickup', obj: pickup, sprite: pickup.sprite });
+        }
+        // Сортировка по убыванию расстояния
+        sprites.sort((a, b) => {
+            const da = (a.obj.x - player.x)**2 + (a.obj.y - player.y)**2;
+            const db = (b.obj.x - player.x)**2 + (b.obj.y - player.y)**2;
+            return db - da;
+        });
+        
+        for (let s of sprites) {
+            const dx = s.obj.x - player.x;
+            const dy = s.obj.y - player.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist < 0.1) continue;
+            
+            // Угол до спрайта
+            const angle = Math.atan2(dy, dx);
+            let angleDiff = angle - player.angle;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            
+            if (Math.abs(angleDiff) > fov/2 + 0.2) continue;
+            
+            const screenX = (angleDiff / fov + 0.5) * W;
+            const correctedDist = dist * Math.cos(angleDiff);
+            const spriteHeight = (H / correctedDist) * 0.6;
+            const spriteWidth = spriteHeight; // квадрат
+            const drawStartY = (H - spriteHeight) / 2;
+            const drawStartX = screenX - spriteWidth / 2;
+            
+            // Отрисовка спрайта
+            if (s.sprite) {
+                ctx.drawImage(s.sprite, drawStartX, drawStartY, spriteWidth, spriteHeight);
+            }
+        }
+    }
+    
+    // Если меню, затемняем
+    if (gameState !== 'playing') {
+        // Рендер уже затемнён через overlay
+    }
+}
+
+// ==================== UI ОБНОВЛЕНИЕ ====================
+function updateAllUI() {
+    document.getElementById('health-display').textContent = `${t('health')}: ${Math.round(player.health)}`;
+    document.getElementById('armor-display').textContent = `${t('armor')}: ${Math.round(player.armor)}`;
+    document.getElementById('money-display').textContent = `${t('money')}: ${player.money}`;
+    document.getElementById('level-display').textContent = `${t('level')}: ${player.level}`;
+    document.getElementById('xp-display').textContent = `${t('xp')}: ${player.xp}/${player.xpToNext}`;
+    const weapon = player.weapons[player.currentWeapon];
+    document.getElementById('ammo-display').textContent = `${t('ammo')}: ${weapon.ammo}/${weapon.maxAmmo}`;
+    document.getElementById('weapon-display').textContent = t(weapon.type);
+    document.getElementById('enemy-count').textContent = `${t('enemyRemaining')}: ${enemies.length}`;
+    
+    // Обновление кнопок меню
+    document.getElementById('menu-title').textContent = t('gameTitle');
+    document.getElementById('btn-start').textContent = t('startGame');
+    document.getElementById('btn-continue').textContent = t('continueGame');
+    document.getElementById('btn-settings').textContent = t('settings');
+    document.getElementById('btn-shop').textContent = t('shop');
+    document.getElementById('btn-reset').textContent = t('resetProgress');
+    document.querySelector('#settings-menu h2').textContent = t('settings');
+    document.querySelector('#shop-menu h2').textContent = t('shopTitle');
+    document.querySelector('#pause-menu h2').textContent = t('pause');
+    document.querySelector('#game-over-menu h2').textContent = t('gameOver');
+    document.getElementById('btn-resume').textContent = t('resume');
+    document.getElementById('btn-save').textContent = t('save');
+    document.getElementById('btn-load').textContent = t('load');
+    document.getElementById('btn-quit').textContent = t('quit');
+    document.getElementById('btn-back-shop').textContent = t('back');
+    document.getElementById('btn-back-settings').textContent = t('back');
+    document.getElementById('btn-save-settings').textContent = t('save');
+    document.getElementById('btn-restart').textContent = t('startGame');
+    document.getElementById('btn-main-menu').textContent = t('back');
+    
+    // Обновление элементов магазина
+    updateShop();
+}
+
+function updateShop() {
+    const container = document.getElementById('shop-items');
+    container.innerHTML = '';
+    const catalog = getWeaponsCatalog();
+    for (let key in catalog) {
+        const w = catalog[key];
+        const owned = player.weapons.some(pw => pw.type === w.type);
+        const div = document.createElement('div');
+        div.className = 'shop-item';
+        div.innerHTML = `
+            <div class="info">
+                <strong>${t(w.type)}</strong><br>
+                ${t('damage')}: ${w.damage} | ${t('range')}: ${w.range}<br>
+                ${t('price')}: ${w.price}$
+            </div>
+        `;
+        const btn = document.createElement('button');
+        if (owned) {
+            btn.textContent = '✓';
+            btn.disabled = true;
+        } else {
+            btn.textContent = t('buy');
+            btn.addEventListener('click', () => buyWeapon(w.type));
+        }
+        div.appendChild(btn);
+        container.appendChild(div);
+    }
+}
+
+function buyWeapon(type) {
+    const catalog = getWeaponsCatalog();
+    const w = catalog[type];
+    if (player.money >= w.price) {
+        player.money -= w.price;
+        addWeaponToPlayer(type);
+        updateAllUI();
+    } else {
+        showMessage(t('notEnoughMoney'));
+    }
+}
+
+function showMessage(msg) {
+    const el = document.getElementById('message');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(el._timeout);
+    el._timeout = setTimeout(() => { el.style.display = 'none'; }, 2000);
+}
+
+// ==================== МЕНЮ ====================
+function showMainMenu() {
+    gameState = 'menu';
+    document.getElementById('menu-overlay').classList.remove('hidden');
+    document.getElementById('main-menu').classList.remove('hidden');
+    document.getElementById('settings-menu').classList.add('hidden');
+    document.getElementById('shop-menu').classList.add('hidden');
+    document.getElementById('pause-menu').classList.add('hidden');
+    document.getElementById('game-over-menu').classList.add('hidden');
+}
+
+function showSettingsMenu() {
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('settings-menu').classList.remove('hidden');
+}
+
+function showShopMenu() {
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('shop-menu').classList.remove('hidden');
+    updateShop();
+}
+
+function showPauseMenu() {
+    document.getElementById('menu-overlay').classList.remove('hidden');
+    document.getElementById('pause-menu').classList.remove('hidden');
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('settings-menu').classList.add('hidden');
+    document.getElementById('shop-menu').classList.add('hidden');
+    document.getElementById('game-over-menu').classList.add('hidden');
+}
+
+function hideAllMenus() {
+    document.getElementById('menu-overlay').classList.add('hidden');
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('settings-menu').classList.add('hidden');
+    document.getElementById('shop-menu').classList.add('hidden');
+    document.getElementById('pause-menu').classList.add('hidden');
+    document.getElementById('game-over-menu').classList.add('hidden');
+}
+
+// ==================== СОХРАНЕНИЕ / ЗАГРУЗКА ====================
+function saveGame() {
+    const saveData = {
+        player: player,
+        level: level,
+        enemies: enemies,
+        pickups: pickups,
+        map: map,
+        gameTime: gameTime,
+        settings: settings
+    };
+    localStorage.setItem('specops_hunter_save', JSON.stringify(saveData));
+    showMessage(t('saved'));
+}
+
+function loadGame() {
+    const data = localStorage.getItem('specops_hunter_save');
+    if (data) {
+        try {
+            const parsed = JSON.parse(data);
+            player = parsed.player;
+            level = parsed.level;
+            enemies = parsed.enemies;
+            pickups = parsed.pickups;
+            map = parsed.map;
+            gameTime = parsed.gameTime;
+            settings = parsed.settings || settings;
+            applyLanguage(settings.language);
+            updateAllUI();
+            showMessage(t('loaded'));
+            hideAllMenus();
+            gameState = 'playing';
+            return true;
+        } catch (e) {
+            console.error('Load failed', e);
+        }
+    }
+    return false;
+}
+
+function resetProgress() {
+    if (confirm(t('resetConfirm'))) {
+        localStorage.removeItem('specops_hunter_save');
+        player = createPlayer();
+        level = 1;
+        startLevel(1);
+        updateAllUI();
+    }
+}
+
+// ==================== ИНИЦИАЛИЗАЦИЯ ====================
+async function init() {
+    await loadLocale();
+    generateTextures();
+    enemySprites = {
+        fsb: generateEnemySprite('fsb'),
+        gru: generateEnemySprite('gru'),
+        fbi: generateEnemySprite('fbi'),
+        cia: generateEnemySprite('cia')
+    };
+    pickupSprites = {
+        money: generatePickupSprite('money'),
+        health: generatePickupSprite('health'),
+        ammo: generatePickupSprite('ammo'),
+        weapon: generatePickupSprite('weapon')
+    };
+    
+    player = createPlayer();
+    map = generateMap(30, 30);
+    enemies = [];
+    pickups = [];
+    bullets = [];
+    level = 1;
+    gameTime = 0;
+    
+    // Обработчики кнопок
+    document.getElementById('btn-start').addEventListener('click', () => {
+        hideAllMenus();
+        startLevel(1);
+    });
+    document.getElementById('btn-continue').addEventListener('click', () => {
+        if (!loadGame()) {
+            showMessage('No save found');
+        }
+    });
+    document.getElementById('btn-settings').addEventListener('click', showSettingsMenu);
+    document.getElementById('btn-shop').addEventListener('click', showShopMenu);
+    document.getElementById('btn-reset').addEventListener('click', resetProgress);
+    document.getElementById('btn-back-settings').addEventListener('click', showMainMenu);
+    document.getElementById('btn-back-shop').addEventListener('click', showMainMenu);
+    document.getElementById('btn-resume').addEventListener('click', () => {
+        hideAllMenus();
+        gameState = 'playing';
+    });
+    document.getElementById('btn-save').addEventListener('click', saveGame);
+    document.getElementById('btn-load').addEventListener('click', () => {
+        loadGame();
+        hideAllMenus();
+    });
+    document.getElementById('btn-quit').addEventListener('click', showMainMenu);
+    document.getElementById('btn-restart').addEventListener('click', () => {
+        hideAllMenus();
+        startLevel(1);
+    });
+    document.getElementById('btn-main-menu').addEventListener('click', showMainMenu);
+    
+    // Настройки
+    document.getElementById('lang-select').addEventListener('change', (e) => {
+        applyLanguage(e.target.value);
+    });
+    document.getElementById('sensitivity-slider').addEventListener('input', (e) => {
+        settings.sensitivity = parseFloat(e.target.value);
+    });
+    document.getElementById('volume-slider').addEventListener('input', (e) => {
+        settings.volume = parseFloat(e.target.value);
+    });
+    document.getElementById('difficulty-select').addEventListener('change', (e) => {
+        settings.difficulty = e.target.value;
+    });
+    document.getElementById('btn-save-settings').addEventListener('click', () => {
+        showMainMenu();
     });
     
-    for (let sprite of allSprites) {
-        const dx = sprite.x - player.x;
-        const dy = sprite.y - player.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const angleToSprite = Math.atan2(dy, dx);
-        let angleDiff = angleToSprite - player.angle;
-        // Нормализация угла
-        while (angleDiff > Math.PI) angleDiff -= 2 * Math.PI;
-        while (angleDiff < -Math.PI) angleDiff += 2 * Math.PI;
-        
-        if (Math.abs(angleDiff) > fov / 2) continue;
-        
-        const screenX = Math.tan(angleDiff) / Math.tan(fov / 2);
-        const spriteScreenX = (screenX + 1) / 2 * canvas.width;
-        const spriteSize = canvas.height / (dist * Math.cos(angleDiff));
-        
-        if (sprite.type === 'enemy') {
-            // Отрисовка врага
-            const enemy = sprite.data;
-            const halfSize = spriteSize * ENEMY_SIZE / 2;
-            const top = canvas.height / 2 - halfSize;
-            const bottom = canvas.height / 2 + halfSize;
-            
-            // Тело
-            ctx.fillStyle = enemy.color;
-            ctx.fillRect(spriteScreenX - halfSize / 2, top, halfSize, bottom - top);
-            // Голова
-            ctx.fillStyle = '#ffcc99';
-            ctx.fillRect(spriteScreenX - halfSize / 4, top - halfSize / 2, halfSize / 2, halfSize / 2);
-            // Глаза
-            ctx.fillStyle = '#000';
-            ctx.fillRect(spriteScreenX - halfSize / 6, top - halfSize / 3, halfSize / 10, halfSize / 10);
-            ctx.fillRect(spriteScreenX + halfSize / 10, top - halfSize / 3, halfSize / 10, halfSize / 10);
-        } else if (sprite.type === 'item') {
-            // Отрисовка предмета
-            const item = sprite.data;
-            const halfSize = spriteSize * ITEM_SIZE / 2;
-            const top = canvas.height / 2 - halfSize;
-            ctx.fillStyle = item.type === 'health' ? '#0f0' : item.type === 'armor' ? '#00f' : item.type === 'ammo' ? '#ff0' : '#ffd700';
-            ctx.fillRect(spriteScreenX - halfSize / 2, top, halfSize, halfSize);
-        }
+    // Установить значения настроек в UI
+    document.getElementById('lang-select').value = settings.language;
+    document.getElementById('sensitivity-slider').value = settings.sensitivity;
+    document.getElementById('volume-slider').value = settings.volume;
+    document.getElementById('difficulty-select').value = settings.difficulty;
+    
+    showMainMenu();
+    updateAllUI();
+    
+    // Игровой цикл
+    lastTime = performance.now();
+    function gameLoop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.1);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(gameLoop);
     }
+    gameLoop(lastTime);
 }
 
-function drawCrosshair() {
-    const color = settings.crosshairColor || '#00ff00';
-    const size = 10;
-    const cx = canvas.width / 2;
-    const cy = canvas.height / 2;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx - size, cy);
-    ctx.lineTo(cx + size, cy);
-    ctx.moveTo(cx, cy - size);
-    ctx.lineTo(cx, cy + size);
-    ctx.stroke();
-}
-
-// ==================== HUD ====================
-function updateHUD() {
-    if (gameState !== 'playing') return;
-    // Здоровье
-    const healthPercent = (player.health / player.maxHealth) * 100;
-    document.getElementById('healthFill').style.width = healthPercent + '%';
-    document.getElementById('healthText').textContent = Math.floor(player.health);
-    // Броня
-    const armorPercent = (player.armor / player.maxArmor) * 100;
-    document.getElementById('armorFill').style.width = armorPercent + '%';
-    document.getElementById('armorText').textContent = Math.floor(player.armor);
-    // Патроны
-    const weapon = weapons[player.weapon];
-    document.getElementById('ammoCount').textContent = player.ammo[weapon.ammoType] || 0;
-    document.getElementById('ammoMax').textContent = weapon.magSize;
-    // Деньги
-    document.getElementById('moneyCount').textContent = player.money;
-    // Уровень
-    document.getElementById('levelCount').textContent = player.level;
-    // XP
-    const xpPercent = (player.xp / player.xpToNext) * 100;
-    document.getElementById('xpFill').style.width = xpPercent + '%';
-    // Волна
-    document.getElementById('waveCount').textContent = player.wave;
-    // Убийства
-    document.getElementById('killsCount').textContent = player.kills;
-}
-
-// ==================== ЗАПУСК ====================
-window.addEventListener('load', () => {
-    loadSettings();
-    init();
-});
+window.onload = init;

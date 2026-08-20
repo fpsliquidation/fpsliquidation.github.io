@@ -3,113 +3,84 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SpecOps Cleaner</title>
+    <title>Охотник на спецслужбы</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <canvas id="gameCanvas"></canvas>
-
-    <!-- Главное меню -->
-    <div id="mainMenu" class="overlay">
-        <h1 id="mainTitle">SpecOps Cleaner</h1>
-        <button id="btnPlay" class="menu-btn">Играть</button>
-        <button id="btnSettings" class="menu-btn">Настройки</button>
-        <button id="btnShop" class="menu-btn">Магазин</button>
-        <button id="btnInventory" class="menu-btn">Инвентарь</button>
-        <button id="btnCredits" class="menu-btn">Об игре</button>
-    </div>
-
-    <!-- Настройки -->
-    <div id="settingsMenu" class="overlay hidden">
-        <h2>Настройки</h2>
-        <div class="settings-row">
-            <label for="langSelect">Язык / Language</label>
-            <select id="langSelect">
-                <option value="de">Deutsch</option>
-                <option value="en">English</option>
-                <option value="fr">Français</option>
-                <option value="ru" selected>Русский</option>
-                <option value="zh">中文</option>
-            </select>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div id="hud">
+            <div id="top-left">
+                <span id="health-display">HP: 100</span>
+                <span id="armor-display">AP: 0</span>
+            </div>
+            <div id="top-right">
+                <span id="money-display">$0</span>
+                <span id="level-display">LVL: 1</span>
+                <span id="xp-display">XP: 0/100</span>
+            </div>
+            <div id="bottom-left">
+                <span id="ammo-display">Ammo: 12/12</span>
+                <span id="weapon-display">Pistol</span>
+            </div>
+            <div id="bottom-right">
+                <span id="enemy-count">Enemies: 0</span>
+            </div>
+            <div id="crosshair">+</div>
+            <div id="message"></div>
         </div>
-        <div class="settings-row">
-            <label for="sensitivity">Чувствительность мыши</label>
-            <input type="range" id="sensitivity" min="0.1" max="2.0" step="0.1" value="1.0">
-            <span id="sensValue">1.0</span>
+        <div id="menu-overlay" class="overlay">
+            <div id="main-menu" class="menu">
+                <h1 id="menu-title"></h1>
+                <button id="btn-start">Start Game</button>
+                <button id="btn-continue">Continue</button>
+                <button id="btn-settings">Settings</button>
+                <button id="btn-shop">Shop</button>
+                <button id="btn-reset">Reset Progress</button>
+            </div>
+            <div id="settings-menu" class="menu hidden">
+                <h2>Settings</h2>
+                <label>Language</label>
+                <select id="lang-select">
+                    <option value="de">Deutsch</option>
+                    <option value="en">English</option>
+                    <option value="fr">Français</option>
+                    <option value="ru" selected>Русский</option>
+                    <option value="zh">中文</option>
+                </select>
+                <label>Sensitivity</label>
+                <input type="range" id="sensitivity-slider" min="0.1" max="2" step="0.1" value="1">
+                <label>Volume</label>
+                <input type="range" id="volume-slider" min="0" max="1" step="0.1" value="0.5">
+                <label>Difficulty</label>
+                <select id="difficulty-select">
+                    <option value="easy">Easy</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="hard">Hard</option>
+                </select>
+                <button id="btn-save-settings">Save</button>
+                <button id="btn-back-settings">Back</button>
+            </div>
+            <div id="shop-menu" class="menu hidden">
+                <h2>Weapon Shop</h2>
+                <div id="shop-items"></div>
+                <button id="btn-back-shop">Back</button>
+            </div>
+            <div id="pause-menu" class="menu hidden">
+                <h2>Pause</h2>
+                <button id="btn-resume">Resume</button>
+                <button id="btn-save">Save</button>
+                <button id="btn-load">Load</button>
+                <button id="btn-quit">Quit</button>
+            </div>
+            <div id="game-over-menu" class="menu hidden">
+                <h2>Game Over</h2>
+                <p id="final-stats"></p>
+                <button id="btn-restart">Restart</button>
+                <button id="btn-main-menu">Main Menu</button>
+            </div>
         </div>
-        <div class="settings-row">
-            <label for="volume">Громкость</label>
-            <input type="range" id="volume" min="0" max="100" step="1" value="80">
-            <span id="volValue">80%</span>
-        </div>
-        <div class="settings-row">
-            <label for="fov">Поле зрения (FOV)</label>
-            <input type="range" id="fov" min="60" max="120" step="1" value="90">
-            <span id="fovValue">90°</span>
-        </div>
-        <div class="settings-row">
-            <label for="crosshairColor">Цвет прицела</label>
-            <input type="color" id="crosshairColor" value="#00ff00">
-        </div>
-        <button id="btnBackFromSettings" class="menu-btn">Назад</button>
     </div>
-
-    <!-- Магазин -->
-    <div id="shopMenu" class="overlay hidden">
-        <h2>Магазин</h2>
-        <div id="shopItems"></div>
-        <p>Деньги: <span id="shopMoney">0</span></p>
-        <button id="btnBackFromShop" class="menu-btn">Назад</button>
-    </div>
-
-    <!-- Инвентарь -->
-    <div id="inventoryMenu" class="overlay hidden">
-        <h2>Инвентарь</h2>
-        <div id="inventoryItems"></div>
-        <p>Деньги: <span id="invMoney">0</span></p>
-        <button id="btnBackFromInventory" class="menu-btn">Назад</button>
-    </div>
-
-    <!-- HUD -->
-    <div id="hud" class="hidden">
-        <div id="healthBar"><div id="healthFill"></div><span id="healthText">100</span></div>
-        <div id="armorBar"><div id="armorFill"></div><span id="armorText">0</span></div>
-        <div id="ammoDisplay">Ammo: <span id="ammoCount">12</span>/<span id="ammoMax">12</span></div>
-        <div id="moneyDisplay">$<span id="moneyCount">0</span></div>
-        <div id="levelDisplay">LVL <span id="levelCount">1</span></div>
-        <div id="xpBar"><div id="xpFill"></div></div>
-        <div id="waveDisplay">Wave: <span id="waveCount">1</span></div>
-        <div id="killsDisplay">Kills: <span id="killsCount">0</span></div>
-        <div id="crosshair"></div>
-        <div id="damageOverlay"></div>
-        <div id="pickupMessage"></div>
-    </div>
-
-    <!-- Экран смерти -->
-    <div id="gameOverMenu" class="overlay hidden">
-        <h2>Вы погибли</h2>
-        <p>Убийств: <span id="goKills">0</span></p>
-        <p>Волна: <span id="goWave">0</span></p>
-        <button id="btnRespawn" class="menu-btn">Возродиться</button>
-        <button id="btnMainMenuFromGO" class="menu-btn">В меню</button>
-    </div>
-
-    <!-- Экран паузы -->
-    <div id="pauseMenu" class="overlay hidden">
-        <h2>Пауза</h2>
-        <button id="btnResume" class="menu-btn">Продолжить</button>
-        <button id="btnSettingsFromPause" class="menu-btn">Настройки</button>
-        <button id="btnQuitToMenu" class="menu-btn">Выход в меню</button>
-    </div>
-
-    <!-- Об игре -->
-    <div id="creditsMenu" class="overlay hidden">
-        <h2>Об игре</h2>
-        <p>SpecOps Cleaner — фан-игра в жанре FPS. Вы — боец, уничтожающий агентов спецслужб. Зарабатывайте деньги, покупайте оружие, прокачивайтесь. Игра создана в учебных целях, все совпадения случайны.</p>
-        <button id="btnBackFromCredits" class="menu-btn">Назад</button>
-    </div>
-
-    <script src="locale.json"></script>
     <script src="script.js"></script>
 </body>
 </html>
