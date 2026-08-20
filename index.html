@@ -1,17 +1,115 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Special Forces Cleaner</title>
-    <link rel="stylesheet" href="style.css" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpecOps Cleaner</title>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- Весь интерфейс и 3D-сцена генерируются скриптами -->
-    <!-- Подключаем Three.js с CDN -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js">
-    </script>
-    <!-- Основной скрипт игры -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Главное меню -->
+    <div id="mainMenu" class="overlay">
+        <h1 id="mainTitle">SpecOps Cleaner</h1>
+        <button id="btnPlay" class="menu-btn">Играть</button>
+        <button id="btnSettings" class="menu-btn">Настройки</button>
+        <button id="btnShop" class="menu-btn">Магазин</button>
+        <button id="btnInventory" class="menu-btn">Инвентарь</button>
+        <button id="btnCredits" class="menu-btn">Об игре</button>
+    </div>
+
+    <!-- Настройки -->
+    <div id="settingsMenu" class="overlay hidden">
+        <h2>Настройки</h2>
+        <div class="settings-row">
+            <label for="langSelect">Язык / Language</label>
+            <select id="langSelect">
+                <option value="de">Deutsch</option>
+                <option value="en">English</option>
+                <option value="fr">Français</option>
+                <option value="ru" selected>Русский</option>
+                <option value="zh">中文</option>
+            </select>
+        </div>
+        <div class="settings-row">
+            <label for="sensitivity">Чувствительность мыши</label>
+            <input type="range" id="sensitivity" min="0.1" max="2.0" step="0.1" value="1.0">
+            <span id="sensValue">1.0</span>
+        </div>
+        <div class="settings-row">
+            <label for="volume">Громкость</label>
+            <input type="range" id="volume" min="0" max="100" step="1" value="80">
+            <span id="volValue">80%</span>
+        </div>
+        <div class="settings-row">
+            <label for="fov">Поле зрения (FOV)</label>
+            <input type="range" id="fov" min="60" max="120" step="1" value="90">
+            <span id="fovValue">90°</span>
+        </div>
+        <div class="settings-row">
+            <label for="crosshairColor">Цвет прицела</label>
+            <input type="color" id="crosshairColor" value="#00ff00">
+        </div>
+        <button id="btnBackFromSettings" class="menu-btn">Назад</button>
+    </div>
+
+    <!-- Магазин -->
+    <div id="shopMenu" class="overlay hidden">
+        <h2>Магазин</h2>
+        <div id="shopItems"></div>
+        <p>Деньги: <span id="shopMoney">0</span></p>
+        <button id="btnBackFromShop" class="menu-btn">Назад</button>
+    </div>
+
+    <!-- Инвентарь -->
+    <div id="inventoryMenu" class="overlay hidden">
+        <h2>Инвентарь</h2>
+        <div id="inventoryItems"></div>
+        <p>Деньги: <span id="invMoney">0</span></p>
+        <button id="btnBackFromInventory" class="menu-btn">Назад</button>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+        <div id="healthBar"><div id="healthFill"></div><span id="healthText">100</span></div>
+        <div id="armorBar"><div id="armorFill"></div><span id="armorText">0</span></div>
+        <div id="ammoDisplay">Ammo: <span id="ammoCount">12</span>/<span id="ammoMax">12</span></div>
+        <div id="moneyDisplay">$<span id="moneyCount">0</span></div>
+        <div id="levelDisplay">LVL <span id="levelCount">1</span></div>
+        <div id="xpBar"><div id="xpFill"></div></div>
+        <div id="waveDisplay">Wave: <span id="waveCount">1</span></div>
+        <div id="killsDisplay">Kills: <span id="killsCount">0</span></div>
+        <div id="crosshair"></div>
+        <div id="damageOverlay"></div>
+        <div id="pickupMessage"></div>
+    </div>
+
+    <!-- Экран смерти -->
+    <div id="gameOverMenu" class="overlay hidden">
+        <h2>Вы погибли</h2>
+        <p>Убийств: <span id="goKills">0</span></p>
+        <p>Волна: <span id="goWave">0</span></p>
+        <button id="btnRespawn" class="menu-btn">Возродиться</button>
+        <button id="btnMainMenuFromGO" class="menu-btn">В меню</button>
+    </div>
+
+    <!-- Экран паузы -->
+    <div id="pauseMenu" class="overlay hidden">
+        <h2>Пауза</h2>
+        <button id="btnResume" class="menu-btn">Продолжить</button>
+        <button id="btnSettingsFromPause" class="menu-btn">Настройки</button>
+        <button id="btnQuitToMenu" class="menu-btn">Выход в меню</button>
+    </div>
+
+    <!-- Об игре -->
+    <div id="creditsMenu" class="overlay hidden">
+        <h2>Об игре</h2>
+        <p>SpecOps Cleaner — фан-игра в жанре FPS. Вы — боец, уничтожающий агентов спецслужб. Зарабатывайте деньги, покупайте оружие, прокачивайтесь. Игра создана в учебных целях, все совпадения случайны.</p>
+        <button id="btnBackFromCredits" class="menu-btn">Назад</button>
+    </div>
+
+    <script src="locale.json"></script>
     <script src="script.js"></script>
 </body>
 </html>

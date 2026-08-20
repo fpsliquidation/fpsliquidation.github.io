@@ -1,236 +1,286 @@
-/* Общие стили */
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-}
-body {
-    overflow: hidden;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background: #0a0a0a;
-    color: #fff;
     user-select: none;
 }
-canvas {
-    display: block;
+
+body {
+    background: #000;
+    font-family: 'Arial', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    display: flex;
+    justify-content: center;
+    align-items: center;
 }
-/* Затемнение при меню */
-#ui-overlay {
+
+#gameCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    cursor: crosshair;
+}
+
+.hidden {
+    display: none !important;
+}
+
+.overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0, 0, 0, 0.8);
+    color: #fff;
+    padding: 30px;
+    border-radius: 10px;
+    text-align: center;
+    z-index: 100;
+    min-width: 300px;
+    max-width: 90%;
+    max-height: 90vh;
+    overflow-y: auto;
+    backdrop-filter: blur(5px);
+}
+
+.overlay h1, .overlay h2 {
+    margin-bottom: 20px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+}
+
+.menu-btn {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    margin: 10px 0;
+    background: #333;
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 16px;
+    transition: background 0.3s;
+}
+
+.menu-btn:hover {
+    background: #555;
+}
+
+.settings-row {
+    margin: 15px 0;
+    text-align: left;
+}
+
+.settings-row label {
+    display: block;
+    margin-bottom: 5px;
+}
+
+.settings-row select, .settings-row input[type="range"], .settings-row input[type="color"] {
+    width: 100%;
+    padding: 5px;
+    background: #444;
+    color: #fff;
+    border: 1px solid #666;
+    border-radius: 3px;
+}
+
+.settings-row input[type="color"] {
+    height: 40px;
+}
+
+#hud {
     position: absolute;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
     pointer-events: none;
+    z-index: 10;
 }
-#ui-overlay.active {
-    pointer-events: auto;
-    background: rgba(0,0,0,0.7);
+
+#healthBar, #armorBar {
+    position: absolute;
+    left: 20px;
+    width: 200px;
+    height: 20px;
+    background: #222;
+    border: 1px solid #555;
+    border-radius: 5px;
 }
-/* Меню */
-.menu-panel {
+
+#healthBar { bottom: 60px; }
+#armorBar { bottom: 30px; }
+
+#healthFill {
+    height: 100%;
+    background: linear-gradient(to right, #f00, #0f0);
+    border-radius: 5px;
+    width: 100%;
+}
+
+#armorFill {
+    height: 100%;
+    background: linear-gradient(to right, #00f, #0ff);
+    border-radius: 5px;
+    width: 0%;
+}
+
+#healthText, #armorText {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #fff;
+    line-height: 20px;
+    font-weight: bold;
+}
+
+#ammoDisplay {
+    position: absolute;
+    bottom: 90px;
+    right: 20px;
+    color: #fff;
+    font-size: 20px;
+    text-shadow: 1px 1px 2px #000;
+}
+
+#moneyDisplay {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    color: #ffd700;
+    font-size: 24px;
+    text-shadow: 1px 1px 2px #000;
+}
+
+#levelDisplay {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    color: #fff;
+    font-size: 20px;
+    text-shadow: 1px 1px 2px #000;
+}
+
+#xpBar {
+    position: absolute;
+    top: 50px;
+    left: 20px;
+    width: 200px;
+    height: 10px;
+    background: #222;
+    border: 1px solid #555;
+    border-radius: 5px;
+}
+
+#xpFill {
+    height: 100%;
+    background: #0f0;
+    border-radius: 5px;
+    width: 0%;
+}
+
+#waveDisplay {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #fff;
+    font-size: 18px;
+    text-shadow: 1px 1px 2px #000;
+}
+
+#killsDisplay {
+    position: absolute;
+    top: 50px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #fff;
+    font-size: 16px;
+    text-shadow: 1px 1px 2px #000;
+}
+
+#crosshair {
     position: absolute;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    background: rgba(20,20,30,0.9);
-    padding: 30px 40px;
-    border-radius: 12px;
-    border: 1px solid #3a3a4a;
-    backdrop-filter: blur(8px);
-    min-width: 300px;
-    text-align: center;
-    display: none;
-    box-shadow: 0 0 40px rgba(0,0,0,0.8);
-}
-.menu-panel.active {
-    display: block;
-}
-.menu-title {
-    font-size: 32px;
-    margin-bottom: 20px;
-    color: #ffcc00;
-    text-shadow: 0 0 20px #ffcc00aa;
-    letter-spacing: 2px;
-}
-.menu-btn {
-    display: block;
-    width: 100%;
-    padding: 12px;
-    margin: 8px 0;
-    background: #2a2a3a;
-    border: 1px solid #4a4a5a;
-    color: #fff;
-    border-radius: 6px;
-    font-size: 18px;
-    cursor: pointer;
-    transition: 0.2s;
-    text-align: center;
-}
-.menu-btn:hover {
-    background: #3a3a5a;
-    border-color: #ffcc00;
-    transform: scale(1.02);
-}
-.menu-btn.danger {
-    border-color: #ff4444;
-}
-.menu-btn.danger:hover {
-    background: #5a2a2a;
-}
-/* HUD */
-#hud {
-    position: absolute;
-    bottom: 20px;
-    left: 20px;
-    right: 20px;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
+    width: 20px;
+    height: 20px;
     pointer-events: none;
-    font-size: 16px;
-    text-shadow: 0 0 10px #000;
 }
-.hud-left, .hud-right {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    background: rgba(0,0,0,0.5);
-    padding: 12px 18px;
-    border-radius: 8px;
-    backdrop-filter: blur(4px);
-    border: 1px solid #2a2a3a;
-}
-.hud-item {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-}
-.hud-label {
-    color: #aaa;
-}
-.hud-value {
-    color: #fff;
-    font-weight: bold;
-}
-.hud-value.health { color: #ff4444; }
-.hud-value.armor { color: #44aaff; }
-.hud-value.money { color: #ffcc00; }
-.hud-value.level { color: #88ff88; }
-.hud-value.enemies { color: #ff8844; }
-.hud-weapon {
-    font-size: 20px;
-    color: #ffcc00;
-}
-.hud-ammo {
-    color: #fff;
-    font-weight: bold;
-}
-/* Сообщения */
-#message-box {
+
+#crosshair::before, #crosshair::after {
+    content: '';
     position: absolute;
-    top: 40%;
+    background: #0f0;
+}
+
+#crosshair::before {
     left: 50%;
-    transform: translate(-50%, -50%);
-    background: rgba(0,0,0,0.8);
-    padding: 30px 50px;
-    border-radius: 12px;
-    border: 2px solid #ffcc00;
-    text-align: center;
-    display: none;
-    backdrop-filter: blur(4px);
-    pointer-events: auto;
+    top: 0;
+    width: 2px;
+    height: 100%;
+    transform: translateX(-50%);
 }
-#message-box.active {
-    display: block;
+
+#crosshair::after {
+    top: 50%;
+    left: 0;
+    height: 2px;
+    width: 100%;
+    transform: translateY(-50%);
 }
-#message-text {
-    font-size: 28px;
-    margin-bottom: 20px;
+
+#damageOverlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(255, 0, 0, 0);
+    pointer-events: none;
+    transition: background 0.2s;
 }
-.message-btn {
-    padding: 10px 30px;
-    margin: 5px;
-    background: #2a2a3a;
-    border: 1px solid #4a4a5a;
-    color: #fff;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 16px;
-    transition: 0.2s;
+
+#pickupMessage {
+    position: absolute;
+    bottom: 150px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #ffd700;
+    font-size: 18px;
+    text-shadow: 1px 1px 2px #000;
+    opacity: 0;
+    transition: opacity 0.5s;
 }
-.message-btn:hover {
-    background: #3a3a5a;
-    border-color: #ffcc00;
+
+/* Магазин */
+#shopItems, #inventoryItems {
+    margin: 20px 0;
+    text-align: left;
 }
-/* Настройки, магазин, статистика */
-.settings-panel, .shop-panel, .stats-panel {
-    max-width: 500px;
-    width: 90%;
-}
-.setting-row {
+
+.shop-item, .inv-item {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    margin: 12px 0;
-}
-.setting-row select, .setting-row input[type="range"] {
-    background: #1a1a2a;
-    color: #fff;
-    border: 1px solid #3a3a4a;
-    padding: 6px 10px;
-    border-radius: 4px;
+    padding: 10px;
+    background: #222;
+    margin: 5px 0;
+    border-radius: 5px;
     cursor: pointer;
 }
-.setting-row input[type="range"] {
-    width: 150px;
+
+.shop-item:hover, .inv-item:hover {
+    background: #333;
 }
-.shop-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 12px;
-    margin: 6px 0;
-    background: #1a1a2a;
-    border-radius: 6px;
-}
-.shop-item button {
-    background: #2a5a2a;
-    border: none;
-    padding: 6px 16px;
-    border-radius: 4px;
-    color: #fff;
-    cursor: pointer;
-}
-.shop-item button:hover {
-    background: #3a7a3a;
-}
-.shop-item button:disabled {
-    background: #444;
+
+.shop-item.disabled {
+    opacity: 0.5;
     cursor: not-allowed;
-}
-.stat-row {
-    display: flex;
-    justify-content: space-between;
-    padding: 6px 0;
-    border-bottom: 1px solid #2a2a3a;
-}
-.close-btn {
-    margin-top: 16px;
-    padding: 8px 20px;
-    background: #3a3a4a;
-    border: 1px solid #5a5a6a;
-    border-radius: 6px;
-    color: #fff;
-    cursor: pointer;
-}
-.close-btn:hover {
-    background: #4a4a5a;
-}
-/* Адаптив */
-@media (max-width: 600px) {
-    .menu-panel { min-width: 200px; padding: 20px; }
-    .menu-title { font-size: 24px; }
-    .hud-left, .hud-right { font-size: 12px; padding: 8px 12px; }
-    .setting-row { flex-wrap: wrap; gap: 6px; }
 }
