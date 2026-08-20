@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Спецслужбы: Зачистка</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui-overlay">
+      <!-- Главное меню -->
+      <div id="main-menu" class="menu">
+        <h1 id="menu-title">Спецслужбы: Зачистка</h1>
+        <button id="start-game-btn" class="menu-btn">Новая игра</button>
+        <button id="continue-game-btn" class="menu-btn" style="display:none;">Продолжить</button>
+        <button id="settings-btn" class="menu-btn">Настройки</button>
+        <div id="menu-info"></div>
+      </div>
+
+      <!-- Меню настроек -->
+      <div id="settings-menu" class="menu" style="display:none;">
+        <h2 id="settings-title">Настройки</h2>
+        <div class="settings-group">
+          <label for="language-select" id="lang-label">Язык</label>
+          <select id="language-select">
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+            <option value="fr">Français</option>
+            <option value="ru" selected>Русский</option>
+            <option value="zh">中文</option>
+          </select>
+        </div>
+        <div class="settings-group">
+          <label for="sensitivity-slider" id="sensitivity-label">Чувствительность мыши</label>
+          <input type="range" id="sensitivity-slider" min="0.1" max="2.0" step="0.1" value="1.0">
+          <span id="sensitivity-value">1.0</span>
+        </div>
+        <div class="settings-group">
+          <label for="volume-slider" id="volume-label">Громкость</label>
+          <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="0.8">
+          <span id="volume-value">0.8</span>
+        </div>
+        <div class="settings-group">
+          <label for="fov-slider" id="fov-label">Поле зрения (FOV)</label>
+          <input type="range" id="fov-slider" min="60" max="110" step="1" value="90">
+          <span id="fov-value">90</span>
+        </div>
+        <div class="settings-group">
+          <label for="quality-select" id="quality-label">Качество графики</label>
+          <select id="quality-select">
+            <option value="low" id="quality-low">Низкое</option>
+            <option value="medium" selected id="quality-medium">Среднее</option>
+            <option value="high" id="quality-high">Высокое</option>
+          </select>
+        </div>
+        <div class="settings-group">
+          <label for="blood-toggle" id="blood-label">Кровь</label>
+          <input type="checkbox" id="blood-toggle" checked>
+        </div>
+        <div class="settings-group">
+          <label for="minimap-toggle" id="minimap-label">Миникарта</label>
+          <input type="checkbox" id="minimap-toggle" checked>
+        </div>
+        <button id="back-from-settings-btn" class="menu-btn">Назад</button>
+      </div>
+
+      <!-- Пауза -->
+      <div id="pause-menu" class="menu" style="display:none;">
+        <h2 id="pause-title">Пауза</h2>
+        <button id="resume-btn" class="menu-btn">Продолжить</button>
+        <button id="settings-from-pause-btn" class="menu-btn">Настройки</button>
+        <button id="quit-to-menu-btn" class="menu-btn">Выйти в меню</button>
+      </div>
+
+      <!-- HUD -->
+      <div id="hud" style="display:none;">
+        <div id="health-bar-container">
+          <div id="health-bar"></div>
+          <span id="health-text">100</span>
+        </div>
+        <div id="ammo-container">
+          <span id="ammo-text">12 / 36</span>
+          <span id="weapon-name">Пистолет</span>
+        </div>
+        <div id="level-info">
+          <span id="level-text">Уровень 1</span>
+          <span id="kills-text">Убийств: 0</span>
+        </div>
+        <canvas id="minimap-canvas" width="150" height="150"></canvas>
+        <div id="crosshair">+</div>
+        <div id="damage-overlay"></div>
+        <div id="pickup-message"></div>
+      </div>
+
+      <!-- Экран завершения уровня -->
+      <div id="level-complete" class="menu" style="display:none;">
+        <h2 id="level-complete-title">Уровень пройден!</h2>
+        <div id="level-stats"></div>
+        <button id="next-level-btn" class="menu-btn">Следующий уровень</button>
+      </div>
+
+      <!-- Экран смерти -->
+      <div id="game-over" class="menu" style="display:none;">
+        <h2 id="game-over-title">Вы погибли</h2>
+        <div id="death-stats"></div>
+        <button id="retry-btn" class="menu-btn">Повторить уровень</button>
+        <button id="menu-from-death-btn" class="menu-btn">В меню</button>
+      </div>
+    </div>
+  </div>
+  <script src="main.js"></script>
+</body>
+</html>
