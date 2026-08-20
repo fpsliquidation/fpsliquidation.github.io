@@ -523,10 +523,17 @@ function setupEventListeners() {
 
     // Pointer Lock
     renderer.domElement.addEventListener('click', () => {
-        if (!isPointerLocked && gameStarted && !isPaused && player.alive) {
-            renderer.domElement.requestPointerLock();
-        }
-    });
+		if (!isPointerLocked && gameStarted && !isPaused && player.alive) {
+			try {
+				// Небольшая задержка, чтобы избежать ошибки повторного захвата
+				setTimeout(() => {
+					renderer.domElement.requestPointerLock();
+				}, 100);
+			} catch (e) {
+				console.warn('Pointer lock request failed:', e);
+			}
+		}
+	});
     document.addEventListener('pointerlockchange', () => {
         isPointerLocked = document.pointerLockElement === renderer.domElement;
         if (!isPointerLocked && gameStarted && !isPaused && player.alive) {
@@ -579,6 +586,10 @@ function setupEventListeners() {
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
     });
+	
+	document.addEventListener('pointerlockerror', (e) => {
+		console.warn('Pointer lock error:', e);
+	});
 }
 
 // ========== УПРАВЛЕНИЕ ИГРОЙ ==========
@@ -641,7 +652,11 @@ function resumeGame() {
     isPaused = false;
     hideAllMenus();
     if (gameStarted && !gameOver) {
-        renderer.domElement.requestPointerLock();
+        try {
+            setTimeout(() => {
+                renderer.domElement.requestPointerLock();
+            }, 100);
+        } catch (e) {}
     }
 }
 
