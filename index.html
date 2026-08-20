@@ -1,120 +1,17 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Зачистка спецслужб</title>
-    <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Special Forces Cleaner</title>
+    <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-    <div id="game-container">
-        <canvas id="game-canvas"></canvas>
-        <div id="hud">
-            <div class="hud-top">
-                <div id="health-display">HP: 100</div>
-                <div id="ammo-display">Ammo: 12 / 48</div>
-                <div id="money-display">$: 0</div>
-                <div id="xp-display">XP: 0 / 100</div>
-                <div id="level-display">Уровень: 1</div>
-                <div id="weapon-display">Пистолет</div>
-                <div id="kill-display">Убийств: 0</div>
-            </div>
-            <div id="crosshair">+</div>
-            <div id="minimap-container">
-                <canvas id="minimap" width="150" height="150"></canvas>
-            </div>
-            <div id="interaction-prompt"></div>
-            <div id="damage-overlay"></div>
-        </div>
-
-        <!-- Главное меню -->
-        <div id="main-menu" class="menu">
-            <h1>ЗАЧИСТКА СПЕЦСЛУЖБ</h1>
-            <button id="btn-start">Начать игру</button>
-            <button id="btn-continue" style="display:none;">Продолжить</button>
-            <button id="btn-settings">Настройки</button>
-            <button id="btn-about">Об игре</button>
-        </div>
-
-        <!-- Меню настроек -->
-        <div id="settings-menu" class="menu" style="display:none;">
-            <h2>Настройки</h2>
-            <div class="setting-row">
-                <label for="lang-select">Язык / Language:</label>
-                <select id="lang-select">
-                    <option value="de">Deutsch</option>
-                    <option value="en">English</option>
-                    <option value="fr">Français</option>
-                    <option value="ru" selected>Русский</option>
-                    <option value="zh">中文</option>
-                </select>
-            </div>
-            <div class="setting-row">
-                <label for="sensitivity">Чувствительность мыши:</label>
-                <input type="range" id="sensitivity" min="0.1" max="2.0" step="0.1" value="1.0">
-                <span id="sensitivity-value">1.0</span>
-            </div>
-            <div class="setting-row">
-                <label for="volume">Громкость:</label>
-                <input type="range" id="volume" min="0" max="1" step="0.1" value="0.5">
-                <span id="volume-value">0.5</span>
-            </div>
-            <div class="setting-row">
-                <label for="fov">Поле зрения (FOV):</label>
-                <input type="range" id="fov" min="60" max="110" step="1" value="90">
-                <span id="fov-value">90°</span>
-            </div>
-            <div class="setting-row">
-                <label for="quality">Качество (разрешение):</label>
-                <select id="quality">
-                    <option value="0.5">Низкое</option>
-                    <option value="0.75">Среднее</option>
-                    <option value="1.0" selected>Высокое</option>
-                </select>
-            </div>
-            <button id="btn-back">Назад</button>
-        </div>
-
-        <!-- Меню паузы -->
-        <div id="pause-menu" class="menu" style="display:none;">
-            <h2>Пауза</h2>
-            <button id="btn-resume">Продолжить</button>
-            <button id="btn-pause-settings">Настройки</button>
-            <button id="btn-save-quit">Сохранить и выйти</button>
-            <button id="btn-quit">Выйти без сохранения</button>
-        </div>
-
-        <!-- Меню магазина -->
-        <div id="shop-menu" class="menu" style="display:none;">
-            <h2>Магазин</h2>
-            <div id="shop-items"></div>
-            <div id="shop-money"></div>
-            <button id="btn-shop-next">Продолжить</button>
-        </div>
-
-        <!-- Экран завершения уровня -->
-        <div id="level-complete" class="menu" style="display:none;">
-            <h2>Уровень пройден!</h2>
-            <div id="level-stats"></div>
-            <button id="btn-next-level">Следующий уровень</button>
-        </div>
-
-        <!-- Экран смерти -->
-        <div id="game-over" class="menu" style="display:none;">
-            <h2>Вы погибли</h2>
-            <div id="death-stats"></div>
-            <button id="btn-respawn">Возродиться</button>
-            <button id="btn-main-menu">В главное меню</button>
-        </div>
-
-        <!-- Об игре -->
-        <div id="about-menu" class="menu" style="display:none;">
-            <h2>Об игре</h2>
-            <p>FPS-шутер, где вы зачищаете агентов ФСБ, ГРУ, ФБР и ЦРУ. Убивайте врагов, зарабатывайте деньги, покупайте оружие и прокачивайтесь.</p>
-            <button id="btn-about-back">Назад</button>
-        </div>
-    </div>
-
-    <script src="app.js"></script>
+    <!-- Весь интерфейс и 3D-сцена генерируются скриптами -->
+    <!-- Подключаем Three.js с CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js">
+    </script>
+    <!-- Основной скрипт игры -->
+    <script src="script.js"></script>
 </body>
 </html>
